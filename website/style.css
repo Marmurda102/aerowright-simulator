@@ -1,0 +1,129 @@
+:root {
+  --sky: #2a62ad;      /* the top of the app's sky */
+  --navy: #14243c;     /* the app's home buttons */
+  --ink: #1d2530;
+  --rule: #d5dae1;
+  --tunnel: #2b2d33;   /* the wind tunnel's background */
+  --wide: 1240px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: #fff; color: var(--ink); font: 400 17px/1.55 Bahnschrift, "DIN Alternate", "Helvetica Neue", Helvetica, Arial, sans-serif; }  /* the logo's typeface */
+.front { font-size: 18px; }
+.front h2 { font-size: 30px; }
+h1, h2 { font-weight: 600; line-height: 1.2; }
+h2 { font-size: 26px; margin: 0 0 14px; }
+p { margin: 0 0 16px; max-width: 62ch; }
+a { color: var(--sky); text-underline-offset: 3px; }
+img { display: block; max-width: 100%; height: auto; }
+:focus-visible { outline: 3px solid #8fbcf2; outline-offset: 3px; }
+
+/* Bar at the top */
+.bar { display: flex; align-items: center; justify-content: space-between; max-width: calc(var(--wide) + 48px); margin: 0 auto; padding: 20px 24px; }
+.bar a { color: inherit; text-decoration: none; }
+.bar a:hover { text-decoration: underline; }
+.bar .name img { height: 26px; width: auto; }
+.bar nav { display: flex; gap: 24px; font-size: 15px; }
+.page-top { border-bottom: 1px solid var(--rule); }
+
+/* Opening */
+.hero { position: relative; height: 100vh; height: 100svh; min-height: 560px; overflow: hidden; color: #fff; background: #5f97da; }
+.sky { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 50% 0; transform: scale(1.07); animation: drift 90s ease-in-out infinite alternate; }
+@keyframes drift { from { transform: scale(1.07) translate(-2.5%, 0); } to { transform: scale(1.07) translate(2.5%, 1.5%); } }
+.hero canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
+.hero .bar { text-shadow: 0 1px 5px rgb(10 26 56 / .55); position: relative; z-index: 2; justify-content: flex-end; }
+.title { position: absolute; z-index: 2; left: 0; right: 0; top: 11%; padding: 0 24px; text-align: center; text-shadow: 0 2px 6px rgb(10 26 56 / .42); }
+.title h1 { margin: 0; }
+.title h1 img { width: min(560px, 74vw); height: auto; margin: 0 auto; filter: drop-shadow(0 2px 4px rgb(10 26 56 / .4)); }
+.title p { font-size: clamp(17px, 1.5vw, 21px); margin: 4px auto 0; }
+.start { position: absolute; z-index: 2; left: 0; right: 0; bottom: 7%; display: flex; justify-content: center; gap: 14px; }
+.button, .more { display: inline-flex; align-items: center; gap: 12px; padding: 13px 24px; border-radius: 3px; color: #fff; text-decoration: none; }
+.button { background: var(--navy); }
+.button:hover { background: #20385b; }
+.more { background: rgb(20 36 60 / .55); }
+.more:hover { background: rgb(20 36 60 / .75); }
+.more svg { width: 16px; height: 16px; }
+
+/* Sections */
+section { padding: clamp(56px, 7vw, 96px) 24px; overflow: hidden; }
+.in { max-width: var(--wide); margin: 0 auto; }
+.side { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: clamp(28px, 5vw, 72px); align-items: center; }
+.shot { border: 1px solid var(--rule); }
+.tall { width: min(100%, 380px); margin: 0 auto; }
+.dark { background: var(--tunnel); color: #f1f2f4; }
+.dark .in { display: grid; gap: 40px; }
+.dark img { width: 100%; }
+
+.pitch { display: block; margin-top: 28px; }
+.pitch output, .reads b { font-weight: 700; font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.reads { display: flex; gap: 40px; margin-top: 16px; }
+.reads div { min-width: 104px; }
+.reads b { display: block; }
+input[type=range] { display: block; width: 100%; height: 28px; margin: 6px 0 0; accent-color: var(--sky); cursor: pointer; }
+
+/* The newest version, and the older ones under it */
+.download { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px 24px; align-items: center; max-width: 640px; margin: 0 0 24px; padding: 24px; border: 1px solid #c3cad4; border-radius: 3px; }
+.download h2 { margin: 0 0 4px; font-size: 22px; line-height: 1.2; }
+.download p { margin: 0; }
+.download details { grid-column: 1 / -1; border-top: 1px solid var(--rule); padding-top: 16px; }
+.download summary { cursor: pointer; width: fit-content; }
+.download details p, .download details ul { margin: 12px 0 0; }
+
+footer { background: #f2f4f7; padding: 56px 24px 64px; font-size: 15px; }
+footer .in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); gap: 32px; align-items: start; }
+footer .name img { height: 24px; width: auto; }
+footer p { margin: 0; }
+footer nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
+footer ul { list-style: none; margin: 0; padding: 0; }
+footer li { margin: 0 0 10px; }
+footer li a { color: inherit; }
+/* The typeface draws the sign small and high: as tall as the capitals, and on their line. */
+.copyright span { display: inline-block; font-size: 1.17em; line-height: 0; transform: translateY(.16em); }
+
+/* Pictures arrive as they are reached. Only when the script is running. */
+.js .fade, .js .from-left, .js .from-right, .js .grow { opacity: 0; transition: opacity .8s ease-out, transform .9s cubic-bezier(.2, .7, .2, 1); }
+.js .from-left { transform: translateX(-90px); }
+.js .from-right { transform: translateX(90px); }
+.js .grow { transform: scale(.86); }
+
+/* Validation page */
+.report { max-width: calc(var(--wide) + 48px); margin: 0 auto; padding: 48px 24px 96px; }
+.report h1 { font-size: 36px; margin: 0 0 24px; }
+.report h2 { font-size: 22px; margin: 56px 0 16px; }
+.report .download h2 { margin: 0 0 4px; }
+.graphs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-bottom: 20px; }
+.scroll { overflow-x: auto; margin: 0 0 20px; }
+table { border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
+th, td { padding: 9px 28px 9px 0; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { border-bottom: 2px solid var(--ink); font-weight: 700; }
+.report ul, .report ol { margin: 0 0 16px; padding-left: 22px; }
+.report li { max-width: 75ch; margin-bottom: 8px; }
+
+@media (max-width: 800px) {
+  .download { grid-template-columns: minmax(0, 1fr); }
+  .download .button { justify-content: center; }
+  .side { grid-template-columns: minmax(0, 1fr); }
+  .graphs { grid-template-columns: minmax(0, 1fr); }
+  th, td { padding-right: 16px; }
+  .js .from-left { transform: translateX(-40px); }
+  .js .from-right { transform: translateX(40px); }
+}
+@media (max-width: 560px) {
+  .page-top .bar { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .page-top .bar { padding: 16px 24px; }
+  .bar nav { width: 100%; gap: 8px; justify-content: space-between; font-size: clamp(11px, 3.6vw, 15px); }
+  footer { padding: 40px 24px 32px; }
+  footer .in { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  footer nav { order: 1; }
+  footer .copyright { order: 2; }
+  footer .copyright br { display: none; }
+  footer li { margin: 0; }
+  footer li a { display: block; padding: 11px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .sky { animation: none; }
+  .js .fade, .js .from-left, .js .from-right, .js .grow { opacity: 1; transform: none; transition: none; }
+}
+/* Last, so it beats every starting position above. */
+.js .here { opacity: 1; transform: none; }

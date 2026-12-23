@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aerowright</title>
+<meta name="description" content="Wind tunnel simulator for airfoils and airframes, for Windows.">
+<link rel="canonical" href="https://aerowright.dev/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Aerowright">
+<meta property="og:description" content="Wind tunnel simulator for airfoils and airframes">
+<meta property="og:url" content="https://aerowright.dev/">
+<meta property="og:image" content="https://aerowright.dev/images/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="images/icon.svg?v=3" type="image/svg+xml">
+<link rel="apple-touch-icon" href="images/icon.png?v=3">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add("js")</script>
+</head>
+<body class="front">
+<header class="hero" id="hero">
+  <img class="sky" src="images/sky.webp" alt="" width="2560" height="1440">
+  <canvas id="behind"></canvas><canvas id="wing" role="img" aria-label="A flying wing in rough air"></canvas><canvas id="front"></canvas>
+  <div class="bar"><nav><a href="download.html">Download</a><a href="aerowright-documentation.pdf">Documentation</a><a href="validation.html">Validation</a><a href="about.html">About</a></nav></div>
+  <div class="title">
+    <h1><img src="images/aerowright.svg" alt="Aerowright" width="918" height="180"></h1>
+    <p>Wind tunnel simulator for airfoils and airframes</p>
+  </div>
+  <div class="start">
+    <a class="button" href="download.html">Download</a>
+    <a class="more" href="#tunnel">Learn more <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 1v13M2.5 8.5 8 14l5.5-5.5"/></svg></a>
+  </div>
+</header>
+
+<main>
+<section id="tunnel">
+  <div class="in side">
+    <div class="fade">
+      <h2>Wind tunnel</h2>
+      <p>Set the speed, pitch and altitude, and read the forces.</p>
+    </div>
+    <img class="shot from-right" src="images/tunnel.webp" width="1924" height="1138" alt="A light plane in the wind tunnel, with its lift and drag graphs">
+  </div>
+</section>
+
+<section>
+  <div class="in side">
+    <div class="fade">
+      <h2>Airfoils</h2>
+      <p>The cross-section of a wing.</p>
+      <label class="pitch">Pitch <output id="pitch">4°</output><input id="slider" type="range" min="0" max="20" step="2" value="4"></label>
+      <div class="reads"><div>Lift <b id="lift">23.3 N</b></div><div>Drag <b id="drag">1.10 N</b></div></div>
+    </div>
+    <img class="grow" id="frame" src="images/pitch-04.webp" width="992" height="452" alt="Pressure and streamlines around a NACA 2412 airfoil">
+  </div>
+</section>
+
+<section class="dark">
+  <div class="in">
+    <img class="grow" src="images/flying-wing.webp" width="1140" height="452" alt="Surface pressure and streamlines on a flying wing">
+    <div class="fade">
+      <h2>Airframes</h2>
+      <p>Pressure and airflow on a flying wing.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="in side">
+    <div class="fade">
+      <h2>Tests</h2>
+      <p>Lift and drag against pitch, speed or altitude.</p>
+    </div>
+    <img class="shot tall from-right" src="images/graphs.webp" width="522" height="1024" alt="Lift, drag and lift to drag ratio of a light plane against pitch">
+  </div>
+</section>
+
+<section>
+  <div class="in side">
+    <div class="fade">
+      <h2>3D editor</h2>
+      <p>Start from an example or an empty design.</p>
+    </div>
+    <img class="shot from-right" src="images/editor.webp" width="1924" height="1138" alt="An airliner in the 3D editor">
+  </div>
+</section>
+
+<section>
+  <div class="in side">
+    <div class="fade">
+      <h2>Validation</h2>
+      <p>Checked against published wind tunnel data.</p>
+      <p><a href="validation.html">Results</a></p>
+    </div>
+    <img class="from-right" src="images/graphs/tapered-wing-lift.png" width="1400" height="920" alt="Measured and calculated lift of a tapered wing">
+  </div>
+</section>
+
+<section class="get">
+  <div class="in fade">
+    <h2>Documentation</h2>
+    <p>Installation, controls, method and limits.</p>
+    <p><a href="aerowright-documentation.pdf">Aerowright Documentation</a> (PDF, 5 MB)</p>
+  </div>
+</section>
+
+<section class="get">
+  <div class="in fade">
+    <h2>Download</h2>
+    <p>Free for Windows 10 and 11. Not compatible with Mac or Linux yet.</p>
+    <p><a class="button" href="download.html">Download</a></p>
+  </div>
+</section>
+</main>
+
+<footer><div class="in"><a class="name" href="index.html"><img src="images/aerowright-dark.svg" alt="Aerowright" width="133" height="26"></a><p class="copyright"><span>©</span> 2026 <br>Marsaad Khan</p><nav><ul><li><a href="index.html">Home</a></li><li><a href="download.html">Download</a></li><li><a href="aerowright-documentation.pdf">Documentation</a></li><li><a href="validation.html">Validation</a></li><li><a href="about.html">About</a></li></ul><ul><li><a href="privacy.html">Privacy Policy</a></li><li><a href="terms.html">Terms of Use</a></li></ul></nav></div></footer>
+<script src="site.js"></script>
+</body>
+</html>

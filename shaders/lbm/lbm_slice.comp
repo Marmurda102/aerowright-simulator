@@ -1,0 +1,125 @@
+#version 430
+// Colours one slice of the particle wind tunnel into an image:
+// axis 2 = slice at z (image x right, y up: top view), axis 1 = slice at y
+// (image x right, z up: side view).
+// mode 0 = air speed, mode 1 = swirl (vorticity, blue one way, red the other).
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, binding = 0) readonly buffer StateIn { float a[]; };    // f_i - w_i, [i * N + cell]
+layout(std430, binding = 2) readonly buffer Flags { uint flagWords[]; };
+layout(rgba8, binding = 0) writeonly uniform image2D uImage;
+layout(std430, binding = 3) writeonly buffer SliceVelocity { vec2 sliceVel[]; };  // [x + up * nx]; solids get 1e30
+
+uniform int uNx;
+uniform int uNy;
+uniform int uNz;
+uniform int uAxis;
+uniform int uSlice;
+uniform int uMode;
+uniform float uScale;  // 1 / the value shown at full colour
+uniform int uWriteVelocity;  // 1: also fill sliceVel (for the app's flow lines)
+uniform int uFillSolid;  // 1: solid cells take the colour of the air beside them (the app draws the smooth outline on top)
+
+const int CX[19] = int[19](0, 1, -1, 0, 0, 0, 0, 1, -1, 1, -1, 0, 0, 1, -1, 1, -1, 0, 0);
+const int CY[19] = int[19](0, 0, 0, 1, -1, 0, 0, 1, -1, 0, 0, 1, -1, -1, 1, 0, 0, 1, -1);
+const int CZ[19] = int[19](0, 0, 0, 0, 0, 1, -1, 0, 0, 1, -1, 1, -1, 0, 0, -1, 1, -1, 1);
+
+uint N;
+
+uint idx(int x, int y, int z) { return uint(x) + uint(uNx) * (uint(y) + uint(uNy) * uint(z)); }
+bool solid(uint c) { return ((flagWords[c >> 2] >> ((c & 3u) * 8u)) & 0xFFu) == 1u; }
+
+// (h, v) = image position; returns (along x, along the image's up axis).
+uint cellAt(int h, int v) { return uAxis == 2 ? idx(h, v, uSlice) : idx(h, uSlice, v); }
+
+vec2 velocity(int x, int y) {
+    uint c = cellAt(x, y);
+    if (solid(c)) return vec2(0.0);
+    float rho1 = 0.0;
+    vec3 j = vec3(0.0);
+    for (int i = 0; i < 19; ++i) {
+        float h = a[uint(i) * N + c];
+        rho1 += h;
+        j += vec3(float(CX[i]), float(CY[i]), float(CZ[i])) * h;
+    }
+    vec3 u = j / (1.0 + rho1);
+    return vec2(u.x, uAxis == 2 ? u.y : u.z);
+}
+
+float speed(int x, int y) {
+    uint c = cellAt(x, y);
+    if (solid(c)) return 0.0;
+    float rho1 = 0.0;
+    vec3 j = vec3(0.0);
+    for (int i = 0; i < 19; ++i) {
+        float h = a[uint(i) * N + c];
+        rho1 += h;
+        j += vec3(float(CX[i]), float(CY[i]), float(CZ[i])) * h;
+    }
+    return length(j) / (1.0 + rho1);
+}
+
+// Calm sequential colour scale, dark blue -> teal -> pale yellow.
+vec3 sequential(float t) {
+    const vec3 c0 = vec3(0.06, 0.08, 0.22);
+    const vec3 c1 = vec3(0.10, 0.33, 0.58);
+    const vec3 c2 = vec3(0.18, 0.62, 0.62);
+    const vec3 c3 = vec3(0.66, 0.82, 0.42);
+    const vec3 c4 = vec3(0.98, 0.95, 0.70);
+    t = clamp(t, 0.0, 1.0) * 4.0;
+    if (t < 1.0) return mix(c0, c1, t);
+    if (t < 2.0) return mix(c1, c2, t - 1.0);
+    if (t < 3.0) return mix(c2, c3, t - 2.0);
+    return mix(c3, c4, t - 3.0);
+}
+
+// Blue (clockwise on screen) - near-black (no spin) - red (counterclockwise), so still air stays dark like the panels.
+vec3 diverging(float t) {
+    t = clamp(t, -1.0, 1.0);
+    const vec3 mid = vec3(0.10, 0.11, 0.13);
+    const vec3 lo = vec3(0.25, 0.55, 0.95);
+    const vec3 hi = vec3(0.95, 0.35, 0.25);
+    return t < 0.0 ? mix(mid, lo, -t) : mix(mid, hi, t);
+}
+
+int nv;
+
+vec3 colourAt(ivec2 p) {
+    if (uMode == 0) return sequential(speed(p.x, p.y) * uScale);
+    int xm = max(p.x - 1, 0), xp = min(p.x + 1, uNx - 1);
+    int ym = max(p.y - 1, 0), yp = min(p.y + 1, nv - 1);
+    float w = (velocity(xp, p.y).y - velocity(xm, p.y).y) / float(xp - xm) -
+              (velocity(p.x, yp).x - velocity(p.x, ym).x) / float(yp - ym);
+    return diverging(w * uScale);
+}
+
+void main() {
+    N = uint(uNx) * uint(uNy) * uint(uNz);
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    nv = uAxis == 2 ? uNy : uNz;
+    if (p.x >= uNx || p.y >= nv) return;
+    if (uWriteVelocity != 0) {
+        uint c = cellAt(p.x, p.y);
+        sliceVel[uint(p.x) + uint(p.y) * uint(uNx)] = solid(c) ? vec2(1e30) : velocity(p.x, p.y);
+    }
+    if (solid(cellAt(p.x, p.y))) {
+        vec3 colour = vec3(0.62, 0.64, 0.67);
+        if (uFillSolid != 0) {
+            // Borrow the colour of the nearest air cell, so the picture has no
+            // cell steps at the wall; the smooth outline covers the inside.
+            const ivec2 nbs[8] = ivec2[8](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1),
+                                          ivec2(1, 1), ivec2(-1, 1), ivec2(1, -1), ivec2(-1, -1));
+            for (int k = 0; k < 8; ++k) {
+                ivec2 q = clamp(p + nbs[k], ivec2(0), ivec2(uNx - 1, nv - 1));
+                if (!solid(cellAt(q.x, q.y))) {
+                    colour = colourAt(q);
+                    break;
+                }
+            }
+        }
+        imageStore(uImage, p, vec4(colour, 1.0));
+        return;
+    }
+    imageStore(uImage, p, vec4(colourAt(p), 1.0));
+}

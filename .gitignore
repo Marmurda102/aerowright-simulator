@@ -1,0 +1,28 @@
+# Build output
+/build/
+/dist/
+/out/
+CMakeUserPresets.json
+compile_commands.json
+
+# Logs from local builds
+*.log
+
+# Editors
+.vs/
+.vscode/
+.idea/
+*.user
+
+# Never commit secrets
+.env
+*.pfx
+*.p12
+
+# Output of Aerowright.exe --validate
+validation/
+validation_progress.txt
+
+# The zips and PDFs are under Releases
+/website/downloads/*
+!/website/downloads/.gitkeep

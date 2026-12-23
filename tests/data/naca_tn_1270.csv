@@ -1,0 +1,13 @@
+# NACA Technical Note 1270 (Neely, Bollech, Westrick and Graham, 1947), Tables I and II,
+# "experimental" columns, smooth leading edge. Langley 19-foot pressure tunnel, 15 ft span,
+# straight-tapered wings, NACA 44-series airfoils getting thinner from root to tip.
+# https://ntrs.nasa.gov/citations/19930081871
+# root/tip chord, aspect ratio, root thickness, tip thickness [% chord], area [sq ft], washout [deg], Reynolds number,
+#   min drag, best lift/drag, zero-lift angle [deg], lift slope [per deg], most lift
+2.5,8.04,16,12,27.994,4.5,4.32e6,0.0090,27.8,-2.9,0.0820,1.54
+2.5,10.05,20,12,22.393,3.5,3.49e6,0.0083,31.6,-3.2,0.0860,1.43
+2.5,12.06,24,12,18.661,3.0,2.87e6,0.0091,33.4,-3.2,0.0870,1.27
+2.5,8.04,24,12,27.994,2.4,4.32e6,0.0081,26.1,-3.2,0.0795,1.37
+3.5,8.03,14.7,12,28.021,3.0,4.00e6,0.0074,29.5,-3.4,0.0812,1.54
+3.5,10.04,18.4,12,22.418,3.0,4.00e6,0.0082,31.1,-3.5,0.0852,1.45
+3.5,12.06,22.1,12,18.656,3.0,4.00e6,0.0088,33.0,-3.5,0.0870,1.33

@@ -1,0 +1,268 @@
+#version 430
+// One time step of the particle wind tunnel (D3Q19 lattice Boltzmann) for
+// every cell. This is the GPU twin of LbmCpu::updateCell in
+// src/solvers/lbm/LbmCpu.cpp: keep the two doing the same arithmetic.
+// --validate lbm checks they agree.
+
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer StateIn { float a[]; };     // f_i - w_i, [i * N + cell]
+layout(std430, binding = 1) writeonly buffer StateOut { float b[]; };
+layout(std430, binding = 2) readonly buffer Flags { uint flagWords[]; };  // one byte per cell, 4 per word
+layout(std430, binding = 3) readonly buffer Boundary { int boundaryIndex[]; };
+layout(std430, binding = 4) readonly buffer LinkQ { float linkQ[]; };
+layout(std430, binding = 5) readonly buffer Inlet { float inletVelocity[]; };
+layout(std430, binding = 6) writeonly buffer Force { float forceOut[]; };
+
+uniform int uNx;
+uniform int uNy;
+uniform int uNz;
+uniform int uWallY;   // 1: walls at the y edges, 2: mirrors, 0: periodic
+uniform int uWallZ;
+uniform uint uRowStride;  // invocations per row of the dispatch
+uniform float uTau;
+uniform float uMagic;
+uniform float uSmagorinsky;
+uniform int uSpongeCells;   // sponge before the outlet (0 = off), see LbmConfig
+uniform float uSpongeTau;
+uniform int uInletSpongeCells;
+uniform float uAbsorb;
+uniform int uRegularize;    // see LbmConfig::regularize
+uniform vec3 uSpongeVel;
+uniform float uInletScale;
+uniform vec3 uForce;
+
+const int CX[19] = int[19](0, 1, -1, 0, 0, 0, 0, 1, -1, 1, -1, 0, 0, 1, -1, 1, -1, 0, 0);
+const int CY[19] = int[19](0, 0, 0, 1, -1, 0, 0, 1, -1, 0, 0, 1, -1, -1, 1, 0, 0, 1, -1);
+const int CZ[19] = int[19](0, 0, 0, 0, 0, 1, -1, 0, 0, 1, -1, 1, -1, 0, 0, -1, 1, -1, 1);
+const int MY[19] = int[19](0, 1, 2, 4, 3, 5, 6, 13, 14, 9, 10, 18, 17, 7, 8, 15, 16, 12, 11);  // y flipped
+const float W[19] = float[19](1.0 / 3.0,
+    1.0 / 18.0, 1.0 / 18.0, 1.0 / 18.0, 1.0 / 18.0, 1.0 / 18.0, 1.0 / 18.0,
+    1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0,
+    1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0);
+
+const uint FLUID = 0u;
+const uint SOLID = 1u;
+const uint INLET = 2u;
+const uint OUTLET = 3u;
+
+uint N;
+
+int opposite(int i) { return i == 0 ? 0 : (((i & 1) != 0) ? i + 1 : i - 1); }
+
+uint cellType(uint c) { return (flagWords[c >> 2] >> ((c & 3u) * 8u)) & 0xFFu; }
+
+uint idx(int x, int y, int z) { return uint(x) + uint(uNx) * (uint(y) + uint(uNy) * uint(z)); }
+
+float A(int i, uint c) { return a[uint(i) * N + c]; }
+
+float equilibriumShifted(int i, float rho1, vec3 u) {
+    float cu = float(CX[i]) * u.x + float(CY[i]) * u.y + float(CZ[i]) * u.z;
+    float uu = u.x * u.x + u.y * u.y + u.z * u.z;
+    return W[i] * rho1 + W[i] * (1.0 + rho1) * (3.0 * cu + 4.5 * cu * cu - 1.5 * uu);
+}
+
+float absorbed(int i, float v, float sigma, vec3 uT) {
+    return sigma > 0.0 ? v - sigma * (v - equilibriumShifted(i, 0.0, uT)) : v;
+}
+
+void main() {
+    N = uint(uNx) * uint(uNy) * uint(uNz);
+    uint cell = gl_GlobalInvocationID.x + gl_GlobalInvocationID.y * uRowStride;
+    if (cell >= N) return;
+    int x = int(cell % uint(uNx));
+    uint t = cell / uint(uNx);
+    int y = int(t % uint(uNy));
+    int z = int(t / uint(uNy));
+
+    uint type = cellType(cell);
+    if (type == SOLID) return;
+
+    // Inlet / outlet: non-equilibrium extrapolation from the next cell in.
+    if (type == INLET || type == OUTLET) {
+        uint nb = idx(type == INLET ? x + 1 : x - 1, y, z);
+        float rho1n = 0.0;
+        vec3 j = vec3(0.0);
+        for (int i = 0; i < 19; ++i) {
+            float h = A(i, nb);
+            rho1n += h;
+            j += vec3(float(CX[i]), float(CY[i]), float(CZ[i])) * h;
+        }
+        float rhon = 1.0 + rho1n;
+        vec3 un = j / rhon;
+        float rho1;
+        vec3 u;
+        if (type == INLET) {
+            uint k = 3u * (uint(y) + uint(uNy) * uint(z));
+            rho1 = rho1n;
+            u = vec3(inletVelocity[k], inletVelocity[k + 1u], inletVelocity[k + 2u]) * uInletScale;
+        } else {
+            rho1 = 0.0;
+            u = un;
+        }
+        for (int i = 0; i < 19; ++i)
+            b[uint(i) * N + cell] = equilibriumShifted(i, rho1, u) + (A(i, nb) - equilibriumShifted(i, rho1n, un));
+        return;
+    }
+
+    // Stream: pull each packet from the cell it comes from.
+    int bi = boundaryIndex[cell];
+    float h[19];
+    vec3 sf = vec3(0.0);
+    h[0] = A(0, cell);
+    for (int i = 1; i < 19; ++i) {
+        int o = opposite(i);
+        int sx = x - CX[i], sy = y - CY[i], sz = z - CZ[i];
+        bool wall = false, mirror = false;
+        if (sx < 0) sx += uNx; else if (sx >= uNx) sx -= uNx;
+        if (sy < 0 || sy >= uNy) {
+            if (uWallY == 1) wall = true;
+            else if (uWallY == 2) mirror = true;
+            else sy = sy < 0 ? sy + uNy : sy - uNy;
+        }
+        if (sz < 0 || sz >= uNz) {
+            if (uWallZ != 0) wall = true;
+            else sz = sz < 0 ? sz + uNz : sz - uNz;
+        }
+        if (wall) {
+            h[i] = A(o, cell);
+            continue;
+        }
+        if (mirror) {
+            uint msrc = idx(sx, y, sz);
+            if (cellType(msrc) != SOLID) {
+                h[i] = A(MY[i], msrc);
+                continue;
+            }
+            // Image of a solid cell: a wall link like any other (below).
+        } else {
+            uint src = idx(sx, sy, sz);
+            if (cellType(src) != SOLID) {
+                h[i] = A(i, src);
+                continue;
+            }
+        }
+        float q = bi >= 0 ? linkQ[uint(bi) * 19u + uint(i)] : 0.5;
+        if (q < 0.0) q = 0.5;
+        float back = A(o, cell);
+        float hi;
+        if (q < 0.5) {
+            int ax = x + CX[i], ay = y + CY[i], az = z + CZ[i];
+            bool ok = true;
+            int oa = o;  // packet read from the cell away from the wall (y flipped beyond a mirror)
+            if (ax < 0) ax += uNx; else if (ax >= uNx) ax -= uNx;
+            if (ay < 0 || ay >= uNy) {
+                if (uWallY == 1) ok = false;
+                else if (uWallY == 2) { ay = ay < 0 ? -1 - ay : 2 * uNy - 1 - ay; oa = MY[o]; }
+                else ay = ay < 0 ? ay + uNy : ay - uNy;
+            }
+            if (az < 0 || az >= uNz) {
+                if (uWallZ != 0) ok = false;
+                else az = az < 0 ? az + uNz : az - uNz;
+            }
+            uint away = 0u;
+            if (ok) {
+                away = idx(ax, ay, az);
+                ok = cellType(away) != SOLID;
+            }
+            hi = ok ? 2.0 * q * back + (1.0 - 2.0 * q) * A(oa, away) : back;
+        } else {
+            hi = back / (2.0 * q) + (2.0 * q - 1.0) / (2.0 * q) * A(i, cell);
+        }
+        h[i] = hi;
+        float m = back + hi + 2.0 * W[i];
+        sf += vec3(float(CX[o]), float(CY[o]), float(CZ[o])) * m;
+    }
+    if (bi >= 0) {
+        uint k = uint(bi) * 3u;
+        forceOut[k] = sf.x;
+        forceOut[k + 1u] = sf.y;
+        forceOut[k + 2u] = sf.z;
+    }
+
+    // Density and velocity.
+    float rho1 = 0.0;
+    vec3 j = vec3(0.0);
+    for (int i = 0; i < 19; ++i) {
+        rho1 += h[i];
+        j += vec3(float(CX[i]), float(CY[i]), float(CZ[i])) * h[i];
+    }
+    float rho = 1.0 + rho1;
+    vec3 u = (j + 0.5 * uForce) / rho;
+
+    float heq[19];
+    for (int i = 0; i < 19; ++i) heq[i] = equilibriumShifted(i, rho1, u);
+
+    float tau0 = uTau;
+    float sponge = 0.0;  // 0 outside the sponge zones, rising to 1 at the domain ends
+    int spongeStart = uNx - 1 - uSpongeCells;
+    if (uSpongeCells > 0 && x > spongeStart) {
+        float s = float(x - spongeStart) / float(uSpongeCells);
+        sponge = s * s;
+    }
+    if (uInletSpongeCells > 0 && x < uInletSpongeCells) {
+        float s = float(uInletSpongeCells - x) / float(uInletSpongeCells);
+        sponge = max(sponge, s * s);
+    }
+    tau0 += (uSpongeTau - tau0) * sponge;
+    float tau = tau0;
+    if (uSmagorinsky > 0.0) {
+        float pxx = 0.0, pyy = 0.0, pzz = 0.0, pxy = 0.0, pxz = 0.0, pyz = 0.0;
+        for (int i = 1; i < 19; ++i) {
+            float d = h[i] - heq[i];
+            float cx = float(CX[i]), cy = float(CY[i]), cz = float(CZ[i]);
+            pxx += cx * cx * d;
+            pyy += cy * cy * d;
+            pzz += cz * cz * d;
+            pxy += cx * cy * d;
+            pxz += cx * cz * d;
+            pyz += cy * cz * d;
+        }
+        float norm = sqrt(pxx * pxx + pyy * pyy + pzz * pzz + 2.0 * (pxy * pxy + pxz * pxz + pyz * pyz));
+        tau = 0.5 * (tau0 + sqrt(tau0 * tau0 + 18.0 * 1.41421356 * uSmagorinsky * uSmagorinsky * norm / rho));
+    }
+    float omP = 1.0 / tau;
+    float omM = 1.0 / (0.5 + uMagic / (tau - 0.5));
+    float kP = 1.0 - 0.5 * omP, kM = 1.0 - 0.5 * omM;
+    float uF = dot(u, uForce);
+
+    // Regularized collision: rebuild the out-of-balance part from its stress alone.
+    if (uRegularize != 0) {
+        float qxx = 0.0, qyy = 0.0, qzz = 0.0, qxy = 0.0, qxz = 0.0, qyz = 0.0;
+        for (int i = 1; i < 19; ++i) {
+            float d = h[i] - heq[i];
+            float cx = float(CX[i]), cy = float(CY[i]), cz = float(CZ[i]);
+            qxx += cx * cx * d;
+            qyy += cy * cy * d;
+            qzz += cz * cz * d;
+            qxy += cx * cy * d;
+            qxz += cx * cz * d;
+            qyz += cy * cz * d;
+        }
+        float third = (qxx + qyy + qzz) / 3.0;
+        for (int i = 0; i < 19; ++i) {
+            float cx = float(CX[i]), cy = float(CY[i]), cz = float(CZ[i]);
+            float stress = cx * cx * qxx + cy * cy * qyy + cz * cz * qzz + 2.0 * (cx * cy * qxy + cx * cz * qxz + cy * cz * qyz) - third;
+            float cF = cx * uForce.x + cy * uForce.y + cz * uForce.z;
+            h[i] = heq[i] + W[i] * (4.5 * stress - 1.5 * cF);  // the half step of force stays in
+        }
+    }
+
+    // Absorbing layer (see LbmConfig::absorb).
+    float sigma = uAbsorb * sponge;
+    vec3 uT = uSpongeVel * uInletScale;
+
+    b[cell] = absorbed(0, h[0] - omP * (h[0] - heq[0]) + kP * (-3.0 * W[0] * uF), sigma, uT);
+    for (int i = 1; i < 19; i += 2) {
+        int jj = i + 1;
+        vec3 c = vec3(float(CX[i]), float(CY[i]), float(CZ[i]));
+        float cu = dot(c, u);
+        float cF = dot(c, uForce);
+        float sP = W[i] * (9.0 * cu * cF - 3.0 * uF);
+        float sM = W[i] * 3.0 * cF;
+        float dP = 0.5 * ((h[i] + h[jj]) - (heq[i] + heq[jj]));
+        float dM = 0.5 * ((h[i] - h[jj]) - (heq[i] - heq[jj]));
+        b[uint(i) * N + cell] = absorbed(i, h[i] - omP * dP - omM * dM + kP * sP + kM * sM, sigma, uT);
+        b[uint(jj) * N + cell] = absorbed(jj, h[jj] - omP * dP + omM * dM + kP * sP - kM * sM, sigma, uT);
+    }
+}

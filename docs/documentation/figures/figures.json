@@ -1,0 +1,177 @@
+{
+ "add": {
+  "file": "add.png",
+  "h": 302,
+  "w": 623,
+  "x": 367,
+  "y": 28
+ },
+ "altitude-test": {
+  "file": "altitude-test.png",
+  "h": 1112,
+  "w": 530,
+  "x": 1394,
+  "y": 28
+ },
+ "attached": {
+  "file": "attached.png",
+  "h": 540,
+  "w": 999,
+  "x": 380,
+  "y": 150
+ },
+ "cover": {
+  "file": "cover.png",
+  "h": 468,
+  "w": 871,
+  "x": 379,
+  "y": 150
+ },
+ "editor": {
+  "file": "editor.png",
+  "h": 1112,
+  "w": 1026,
+  "x": 367,
+  "y": 28
+ },
+ "handles": {
+  "file": "handles.png",
+  "h": 545,
+  "w": 870,
+  "x": 400,
+  "y": 215
+ },
+ "home": {
+  "file": "home.jpg",
+  "h": 1170,
+  "w": 1924,
+  "x": 0,
+  "y": 0
+ },
+ "live": {
+  "file": "live.png",
+  "h": 772,
+  "w": 1026,
+  "x": 367,
+  "y": 28
+ },
+ "main": {
+  "file": "main.png",
+  "h": 1170,
+  "w": 1924,
+  "x": 0,
+  "y": 0
+ },
+ "nose": {
+  "file": "nose.png",
+  "h": 509,
+  "w": 1001,
+  "x": 379,
+  "y": 150
+ },
+ "numbers": {
+  "file": "numbers.png",
+  "h": 464,
+  "w": 1016,
+  "x": 372,
+  "y": 666
+ },
+ "parts": {
+  "file": "parts.png",
+  "h": 466,
+  "w": 367,
+  "x": 0,
+  "y": 28
+ },
+ "pitch-graphs": {
+  "file": "pitch-graphs.png",
+  "h": 1112,
+  "w": 530,
+  "x": 1394,
+  "y": 28
+ },
+ "plots": {
+  "file": "plots.png",
+  "h": 1112,
+  "w": 530,
+  "x": 1394,
+  "y": 28
+ },
+ "properties-body": {
+  "file": "properties-body.png",
+  "h": 644,
+  "w": 367,
+  "x": 0,
+  "y": 496
+ },
+ "properties-wing": {
+  "file": "properties-wing.png",
+  "h": 644,
+  "w": 367,
+  "x": 0,
+  "y": 496
+ },
+ "properties-wing-more": {
+  "file": "properties-wing-more.png",
+  "h": 644,
+  "w": 367,
+  "x": 0,
+  "y": 496
+ },
+ "results": {
+  "file": "results.png",
+  "h": 1112,
+  "w": 530,
+  "x": 1394,
+  "y": 28
+ },
+ "settings": {
+  "file": "settings.jpg",
+  "h": 620,
+  "w": 924,
+  "x": 500,
+  "y": 200
+ },
+ "span": {
+  "file": "span.png",
+  "h": 1112,
+  "w": 530,
+  "x": 1394,
+  "y": 28
+ },
+ "stalled": {
+  "file": "stalled.png",
+  "h": 540,
+  "w": 999,
+  "x": 380,
+  "y": 150
+ },
+ "start": {
+  "file": "start.jpg",
+  "h": 1090,
+  "w": 1364,
+  "x": 280,
+  "y": 20
+ },
+ "top": {
+  "file": "top.png",
+  "h": 509,
+  "w": 1001,
+  "x": 379,
+  "y": 150
+ },
+ "tunnel": {
+  "file": "tunnel.png",
+  "h": 1112,
+  "w": 1026,
+  "x": 367,
+  "y": 28
+ },
+ "view-menu": {
+  "file": "view-menu.png",
+  "h": 580,
+  "w": 278,
+  "x": 1303,
+  "y": 326
+ }
+}

@@ -1,0 +1,107 @@
+#version 430
+// Smoke: tracer particles released from a rake of lines at the inlet and
+// carried by the air in the slice the picture shows, then drawn on top of it.
+// Same slice convention as lbm_slice.comp (axis 2: image x/y at z = uSlice;
+// axis 1: image x/z at y = uSlice).
+
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer StateIn { float a[]; };    // f_i - w_i, [i * N + cell]
+layout(std430, binding = 2) readonly buffer Flags { uint flagWords[]; };
+layout(std430, binding = 3) buffer Particles { vec4 particle[]; };      // (h, v, age, line)
+layout(rgba8, binding = 0) uniform image2D uImage;
+
+uniform int uNx;
+uniform int uNy;
+uniform int uNz;
+uniform int uAxis;
+uniform int uSlice;
+uniform int uCount;
+uniform int uLines;
+uniform float uSteps;     // lattice steps since the last update
+uniform int uReset;       // 1 = put every particle back at the rake, waiting its turn
+uniform float uRelease;   // steps over which one line's particles leave the rake
+
+const int CX[19] = int[19](0, 1, -1, 0, 0, 0, 0, 1, -1, 1, -1, 0, 0, 1, -1, 1, -1, 0, 0);
+const int CY[19] = int[19](0, 0, 0, 1, -1, 0, 0, 1, -1, 0, 0, 1, -1, -1, 1, 0, 0, 1, -1);
+const int CZ[19] = int[19](0, 0, 0, 0, 0, 1, -1, 0, 0, 1, -1, 1, -1, 0, 0, -1, 1, -1, 1);
+
+uint N;
+int NV;
+
+uint idx(int x, int y, int z) { return uint(x) + uint(uNx) * (uint(y) + uint(uNy) * uint(z)); }
+uint cellAt(int h, int v) { return uAxis == 2 ? idx(h, v, uSlice) : idx(h, uSlice, v); }
+bool solid(uint c) { return ((flagWords[c >> 2] >> ((c & 3u) * 8u)) & 0xFFu) == 1u; }
+
+vec2 velocityAt(int h, int v) {
+    h = clamp(h, 0, uNx - 1);
+    v = clamp(v, 0, NV - 1);
+    uint c = cellAt(h, v);
+    if (solid(c)) return vec2(0.0);
+    float rho1 = 0.0;
+    vec3 j = vec3(0.0);
+    for (int i = 0; i < 19; ++i) {
+        float f = a[uint(i) * N + c];
+        rho1 += f;
+        j += vec3(float(CX[i]), float(CY[i]), float(CZ[i])) * f;
+    }
+    vec3 u = j / (1.0 + rho1);
+    return vec2(u.x, uAxis == 2 ? u.y : u.z);
+}
+
+vec2 velocity(vec2 p) {  // bilinear
+    vec2 f = floor(p);
+    vec2 t = p - f;
+    int h = int(f.x), v = int(f.y);
+    vec2 a00 = velocityAt(h, v), a10 = velocityAt(h + 1, v), a01 = velocityAt(h, v + 1), a11 = velocityAt(h + 1, v + 1);
+    return mix(mix(a00, a10, t.x), mix(a01, a11, t.x), t.y);
+}
+
+float lineV(float line) { return (line + 0.5) / float(uLines) * float(NV - 1); }
+
+float hash(uint x) {
+    x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
+    return float(x) / 4294967295.0;
+}
+
+void main() {
+    N = uint(uNx) * uint(uNy) * uint(uNz);
+    NV = uAxis == 2 ? uNy : uNz;
+    uint id = gl_GlobalInvocationID.x;
+    if (id >= uint(uCount)) return;
+    vec4 q = particle[id];
+    float line = float(id % uint(uLines));
+    if (uReset == 1) {
+        // Waiting at the rake: age counts up from a negative release time.
+        q = vec4(1.0, lineV(line), -hash(id * 2u + 1u) * uRelease, line);
+    }
+    if (q.z < 0.0) {  // not released yet
+        q.z += uSteps;
+        particle[id] = q;
+        return;
+    }
+    // Move with the air, in steps of at most half a cell.
+    vec2 p = q.xy;
+    int sub = int(ceil(max(uSteps * 0.12, 1.0)));  // speeds stay under ~0.12 cells per step
+    float dt = uSteps / float(sub);
+    bool lost = false;
+    for (int k = 0; k < sub; ++k) {
+        vec2 u = velocity(p);
+        vec2 mid = velocity(p + 0.5 * dt * u);
+        p += dt * mid;
+        if (p.x < 0.0 || p.x > float(uNx - 1) || p.y < 0.0 || p.y > float(NV - 1)) { lost = true; break; }
+        if (solid(cellAt(int(p.x + 0.5), int(p.y + 0.5)))) { lost = true; break; }
+    }
+    q.z += uSteps;
+    if (lost) {
+        // Back to the rake, with a little spread so the streaks don't bunch.
+        q = vec4(1.0 + hash(id + uint(q.z)) * 0.5, lineV(line), 0.0, line);
+        p = q.xy;
+    }
+    q.xy = p;
+    particle[id] = q;
+
+    ivec2 px = ivec2(p + 0.5);
+    vec4 c = imageLoad(uImage, px);
+    imageStore(uImage, px, vec4(mix(c.rgb, vec3(0.95, 0.96, 0.98), 0.6), 1.0));
+}

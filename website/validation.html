@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aerowright validation</title>
+<meta name="description" content="Aerowright compared with published wind tunnel data.">
+<link rel="canonical" href="https://aerowright.dev/validation">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Aerowright validation">
+<meta property="og:description" content="Aerowright compared with published wind tunnel data.">
+<meta property="og:url" content="https://aerowright.dev/validation">
+<meta property="og:image" content="https://aerowright.dev/images/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="images/icon.svg?v=3" type="image/svg+xml">
+<link rel="apple-touch-icon" href="images/icon.png?v=3">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page-top"><div class="bar"><a class="name" href="index.html"><img src="images/aerowright-dark.svg" alt="Aerowright" width="133" height="26"></a><nav><a href="index.html">Home</a><a href="download.html">Download</a><a href="aerowright-documentation.pdf">Documentation</a><a href="about.html">About</a></nav></div></div>
+<main class="report">
+<h1>Validation</h1>
+<p>Percentages are the difference from the measured value.</p>
+<div class="scroll"><table>
+<thead><tr><th>Case</th><th>Lift</th><th>Drag</th></tr></thead>
+<tbody>
+<tr><td>NACA 0012, Reynolds number 6 million</td><td>Coefficient within 0.02 up to 12°; maximum −8%</td><td>−7%</td></tr>
+<tr><td>NACA 2415, Reynolds number 200,000 to 300,000</td><td>Coefficient within 0.02 on average</td><td>−1% to +3%</td></tr>
+<tr><td>NACA 2415, Reynolds number 60,000 to 100,000</td><td>Coefficient within 0.09 on average</td><td>−32% to −18%</td></tr>
+<tr><td>Tapered wings, root thickness up to 16%</td><td>Maximum +2%</td><td>−11%</td></tr>
+<tr><td>Tapered wings, root thickness 18 to 24%</td><td>Maximum +6% to +21%</td><td>Low</td></tr>
+<tr><td>68 airfoils, thickness 9 to 15%</td><td>Maximum −8%; slope +9%</td><td>Not compared</td></tr>
+</tbody></table></div>
+
+<h2>NACA 0012</h2>
+<div class="graphs"><img src="images/graphs/naca-0012-lift.png" width="1400" height="920" loading="lazy" alt="Graph: NACA 0012, Reynolds number 6 million"><img src="images/graphs/naca-0012-drag.png" width="1400" height="920" loading="lazy" alt="Graph: NACA 0012, Reynolds number 6 million"></div>
+
+<h2>NACA 2415</h2>
+<div class="graphs"><img src="images/graphs/naca-2415-lift-300k.png" width="1400" height="920" loading="lazy" alt="Graph: NACA 2415, Reynolds number 300,000"><img src="images/graphs/naca-2415-drag-300k.png" width="1400" height="920" loading="lazy" alt="Graph: NACA 2415, Reynolds number 300,000"><img src="images/graphs/naca-2415-lift-100k.png" width="1400" height="920" loading="lazy" alt="Graph: NACA 2415, Reynolds number 100,000"><img src="images/graphs/naca-2415-drag-100k.png" width="1400" height="920" loading="lazy" alt="Graph: NACA 2415, Reynolds number 100,000"></div>
+
+<h2>Tapered wings</h2>
+<div class="graphs"><img src="images/graphs/tapered-wing-lift.png" width="1400" height="920" loading="lazy" alt="Graph: Tapered wing, aspect ratio 8, Reynolds number 4.3 million"><img src="images/graphs/tapered-wing-drag.png" width="1400" height="920" loading="lazy" alt="Graph: Tapered wing, aspect ratio 8, Reynolds number 4.3 million"></div>
+<div class="scroll"><table>
+<thead><tr><th>Aspect ratio</th><th>Root thickness</th><th>Maximum lift, measured</th><th>Aerowright</th><th>Difference</th><th>Maximum lift / drag, measured</th><th>Aerowright</th><th>Difference</th></tr></thead>
+<tbody>
+<tr><td>8</td><td>16%</td><td>1.54</td><td>1.57</td><td>+2%</td><td>27.8</td><td>31.1</td><td>+12%</td></tr>
+<tr><td>10</td><td>20%</td><td>1.43</td><td>1.53</td><td>+7%</td><td>31.6</td><td>34.3</td><td>+9%</td></tr>
+<tr><td>12</td><td>24%</td><td>1.27</td><td>1.53</td><td>+21%</td><td>33.4</td><td>36.8</td><td>+10%</td></tr>
+<tr><td>8</td><td>24%</td><td>1.37</td><td>1.56</td><td>+14%</td><td>26.1</td><td>31.7</td><td>+21%</td></tr>
+<tr><td>8</td><td>14.7%</td><td>1.54</td><td>1.57</td><td>+2%</td><td>29.5</td><td>31.3</td><td>+6%</td></tr>
+<tr><td>10</td><td>18.4%</td><td>1.45</td><td>1.54</td><td>+6%</td><td>31.1</td><td>34.6</td><td>+11%</td></tr>
+<tr><td>12</td><td>22.1%</td><td>1.33</td><td>1.55</td><td>+17%</td><td>33.0</td><td>37.5</td><td>+14%</td></tr>
+</tbody></table></div>
+
+<h2>68 airfoils</h2>
+<div class="graphs"><img src="images/graphs/airfoils-most-lift.png" width="1400" height="920" loading="lazy" alt="Graph: Maximum lift coefficient, Reynolds number 3 million"><img src="images/graphs/airfoils-lift-slope.png" width="1400" height="920" loading="lazy" alt="Graph: Lift-curve slope"></div>
+<p>Drag is not compared: the Report 460 tunnel was turbulent and measured too much of it.</p>
+
+<h2>Swept wings</h2>
+<div class="graphs"><img src="images/graphs/swept-wings.png" width="1400" height="920" loading="lazy" alt="Graph: Maximum lift of a swept wing"></div>
+
+<h2>Live air</h2>
+<div class="scroll"><table>
+<thead><tr><th>Case</th><th>Published</th><th>Aerowright</th></tr></thead>
+<tbody>
+<tr><td>Cylinder in a channel, steady: drag coefficient</td><td>5.57 to 5.59</td><td>5.60</td></tr>
+<tr><td>Cylinder in a channel, vortex shedding: maximum drag coefficient</td><td>3.22 to 3.24</td><td>3.26</td></tr>
+<tr><td>Cylinder in a channel, vortex shedding: Strouhal number</td><td>0.295 to 0.305</td><td>0.302</td></tr>
+<tr><td>Cylinder in a square duct: drag coefficient</td><td>6.05 to 6.25</td><td>6.22</td></tr>
+<tr><td>Sphere, Reynolds number 100: drag coefficient</td><td>1.09</td><td>1.14</td></tr>
+<tr><td>NACA 0012, Reynolds number 1,000: drag coefficient</td><td>0.119</td><td>0.120</td></tr>
+</tbody></table></div>
+<p>Live air shows the flow at low Reynolds numbers. Lift and drag in the wind tunnel do not come from it.</p>
+
+<h2>Calibration</h2>
+<p>The stall was fitted to published data for the NACA 0012, 2412, 2415 and 4412 at Reynolds numbers of 3 to 9 million, and the effect of sweep to DATCOM. Agreement there is not independent. Lift below the stall, drag and low Reynolds numbers were not fitted.</p>
+
+<h2>Limitations</h2>
+<ul>
+<li>Lift is too high for airfoils 18% thick or more.</li>
+<li>Maximum lift is too high for airfoils about 6% thick.</li>
+<li>Drag is typically 5 to 15% low, and lower still below a Reynolds number of 100,000.</li>
+<li>Vortex lift on delta wings is not modelled.</li>
+<li>Transonic and supersonic flow is not modelled.</li>
+<li>Complete aircraft have not been compared with measurements.</li>
+</ul>
+
+<h2>Sources</h2>
+<ul>
+<li>Ladson, NASA TM 4074 (1988), and Abbott and von Doenhoff, <i>Theory of Wing Sections</i> (1959), from <a href="https://tmbwg.github.io/turbmodels/naca0012_val.html">NASA's Turbulence Modeling Resource</a>.</li>
+<li>Selig, Lyon, Giguère, Ninham and Guglielmo, <i>Summary of Low-Speed Airfoil Data, Vol. 2</i>, SoarTech Publications (1996). This data was produced under the UIUC Low-Speed Airfoil Test program (<a href="https://m-selig.ae.illinois.edu/pd.html">data and terms</a>).</li>
+<li>Neely, Bollech, Westrick and Graham, <a href="https://ntrs.nasa.gov/citations/19930081871">NACA TN 1270</a> (1947). Points digitised from figure 4(a).</li>
+<li>Jacobs, Ward and Pinkerton, <a href="https://ntrs.nasa.gov/citations/19930091108">NACA Report 460</a> (1933).</li>
+<li>USAF DATCOM (1978), figure 4.1.3.4-21, from <a href="https://www.fzt.haw-hamburg.de/pers/Scholz/HOOU/AircraftDesign_8_HighLift.pdf">HAW Hamburg's aircraft design notes</a>.</li>
+<li>Schäfer and Turek, <i>Benchmark computations of laminar flow around a cylinder</i> (1996). Sphere: Schiller and Naumann (1933). NACA 0012 at Reynolds number 1,000: <a href="https://arxiv.org/abs/2006.10487">arXiv 2006.10487</a>.</li>
+</ul>
+</main>
+<footer><div class="in"><a class="name" href="index.html"><img src="images/aerowright-dark.svg" alt="Aerowright" width="133" height="26"></a><p class="copyright"><span>©</span> 2026 <br>Marsaad Khan</p><nav><ul><li><a href="index.html">Home</a></li><li><a href="download.html">Download</a></li><li><a href="aerowright-documentation.pdf">Documentation</a></li><li><a href="validation.html">Validation</a></li><li><a href="about.html">About</a></li></ul><ul><li><a href="privacy.html">Privacy Policy</a></li><li><a href="terms.html">Terms of Use</a></li></ul></nav></div></footer>
+</body>
+</html>
