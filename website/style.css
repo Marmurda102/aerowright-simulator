@@ -96,11 +96,15 @@ footer li a { color: inherit; }
 table { border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
 th, td { padding: 9px 28px 9px 0; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
 th { border-bottom: 2px solid var(--ink); font-weight: 700; }
+.changes { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 0 24px; padding: 24px 0 16px; border-top: 1px solid var(--rule); }
+.report .changes h3 { margin: 0 0 4px; font-size: 18px; line-height: 1.4; }
+.report .changes p { margin: 0; }
 .report ul, .report ol { margin: 0 0 16px; padding-left: 22px; }
 .report li { max-width: 75ch; margin-bottom: 8px; }
 
 @media (max-width: 800px) {
-  .download { grid-template-columns: minmax(0, 1fr); }
+  .download, .changes { grid-template-columns: minmax(0, 1fr); }
+  .report .changes p { margin-bottom: 12px; }
   .download .button { justify-content: center; }
   .side { grid-template-columns: minmax(0, 1fr); }
   .graphs { grid-template-columns: minmax(0, 1fr); }

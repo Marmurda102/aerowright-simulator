@@ -79,7 +79,7 @@ std::string format(const char* fmt, double value) {
 std::string withUnit(const char* fmt, const char* unit) { return std::string(fmt) + " " + unit; }
 
 void tooltip(const char* text) {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_AllowWhenDisabled)) {
+    if (*text && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_AllowWhenDisabled)) {
         ImGui::SetTooltip("%s", text);
     }
 }
@@ -219,7 +219,7 @@ void resultsRow(const AppContext& ctx, const char* quantity, const std::string& 
     // A narrow panel hides the Basis column: then the basis goes in the tooltip.
     const bool basisShown = (ImGui::TableGetColumnFlags(3) & ImGuiTableColumnFlags_IsEnabled) != 0;
     if (!basisShown && basis && basis[0]) {
-        const std::string text = (help ? std::string(help) + "\n\n" : std::string()) + "Worked out with: " + basis;
+        const std::string text = (help && *help ? std::string(help) + "\n\n" : std::string()) + "Worked out with: " + basis;
         tooltip(text.c_str());
     } else if (help) {
         tooltip(help);
@@ -273,7 +273,9 @@ void addPart(AppContext& ctx, PartKind kind) {
         part.position = pointOnBody(*body, 1.0 - 1.08 * part.wing.rootChord / body->body.length, kind == PartKind::Fin ? 0.85 : 0.0);
     }
     if (kind == PartKind::Body && !p.hasLiftingPart()) part.position = glm::dvec3(0.0);
+    const bool firstWing = kind == PartKind::Wing && std::none_of(p.parts.begin(), p.parts.end(), [](const Part& q) { return q.kind == PartKind::Wing; });
     p.parts.push_back(part);
+    if (firstWing) fitJetsToWing(p, static_cast<int>(p.parts.size()) - 1);
     ctx.selectedPart = static_cast<int>(ctx.project.parts.size()) - 1;
     ctx.markEdited();
     logInfo(std::string("Added a ") + partKindName(kind) + ".");
@@ -411,9 +413,15 @@ void addEngine(AppContext& ctx, EngineType type) {
         e.engine.diameter = 0.06 * size;
         e.engine.length = 0.11 * size;
         e.engine.thrust = 120000.0 * std::pow(size / 37.0, 2.5);  // ~120 kN each on a 37 m airliner
-        // Under the main wing (or where the body's wing will go).
-        const Part w = wing.kind == PartKind::Wing || !body ? wing : makeWingFor(p);
-        e.position = underWing(w.position, 0.5 * w.wing.span, w.wing.sweep, w.wing.dihedral, 0.32, e.engine.length, e.engine.diameter);
+        clampEngine(e.engine);
+        // Under the main wing (or where the body's wing will go), outside any jets already there.
+        const auto main = std::find_if(p.parts.begin(), p.parts.end(), [](const Part& q) { return q.kind == PartKind::Wing; });
+        const Part w = main != p.parts.end() ? *main : makeWingFor(p);
+        double beyond = 0.0;
+        for (const Part& q : p.parts) {
+            if (q.isEngine() && main != p.parts.end() && q.mountedOn == static_cast<int>(main - p.parts.begin())) beyond = std::max(beyond, q.mountShare);
+        }
+        e.position = jetSpot(w, e, jetShare(p, w, e, beyond));
     }
     clampEngine(e.engine);
     p.parts.push_back(e);
@@ -452,13 +460,35 @@ void duplicatePart(AppContext& ctx) {
     }
     if (parts.empty() || ctx.wholeSelected) return;
     const int i = std::clamp(ctx.selectedPart, 0, std::max(0, static_cast<int>(parts.size()) - 1));
-    Part copy = parts[static_cast<std::size_t>(i)];
-    copy.name += " copy";
-    copy.position.x += copy.bodyLike() ? 0.0 : 1.2 * copy.wing.rootChord;  // behind, so it doesn't sit inside the original
-    if (copy.bodyLike()) copy.position.y += 1.5 * std::max(copy.bodyShape().width, copy.isEngine() ? copy.engine.propDiameter : 0.0);  // beside it
-    parts.push_back(copy);
+    if (pasteParts(ctx.project, {parts[static_cast<std::size_t>(i)]}) == 0) return;
     ctx.selectedPart = static_cast<int>(parts.size()) - 1;
     ctx.markEdited();
+}
+
+// Copy and paste. The copied parts stay in the app (not on the Windows
+// clipboard), also when another design is opened.
+void copyPart(AppContext& ctx) {
+    const auto& parts = ctx.project.parts;
+    if (parts.empty()) return;
+    if (ctx.wholeSelected) ctx.clipboard = parts;
+    else ctx.clipboard = {parts[static_cast<std::size_t>(std::clamp(ctx.selectedPart, 0, static_cast<int>(parts.size()) - 1))]};
+    logInfo("Copied " + (ctx.clipboard.size() == 1 ? ctx.clipboard.front().name : std::to_string(ctx.clipboard.size()) + " parts") + ".");
+}
+
+void pasteCopied(AppContext& ctx) {
+    if (ctx.clipboard.empty()) return;
+    auto& parts = ctx.project.parts;
+    const int added = pasteParts(ctx.project, ctx.clipboard);
+    if (added == 0) {
+        const bool full = parts.size() + ctx.clipboard.size() > kMaxParts;
+        ctx.showMessage("Can't paste", full ? "A design can have up to " + std::to_string(kMaxParts) + " parts."
+                                            : "Airfoil designs take wings only. Open an airframe to paste this part.");
+        return;
+    }
+    ctx.wholeSelected = false;
+    ctx.selectedPart = static_cast<int>(parts.size()) - 1;
+    ctx.markEdited();
+    logInfo("Pasted " + (added == 1 ? parts.back().name : std::to_string(added) + " parts") + ".");
 }
 
 // The whole design, down to an empty one. One undo brings it all back.
@@ -488,6 +518,29 @@ void deletePart(AppContext& ctx) {
     }
     ctx.selectedPart = std::max(0, std::min(i, static_cast<int>(parts.size()) - 1));
     ctx.markEdited();
+}
+
+void cutPart(AppContext& ctx) {
+    if (ctx.project.parts.empty()) return;
+    copyPart(ctx);
+    deletePart(ctx);
+}
+
+void mirrorPart(AppContext& ctx) {
+    auto& parts = ctx.project.parts;
+    if (parts.empty() || ctx.wholeSelected) return;
+    Part& part = parts[static_cast<std::size_t>(std::clamp(ctx.selectedPart, 0, static_cast<int>(parts.size()) - 1))];
+    if (part.isBody()) return;
+    part.mirror = !part.mirror;
+    if (part.mirror) part.position.y = std::max(0.0, part.position.y);
+    ctx.markEdited();
+}
+
+// Edit menu, the parts list's menus and the editor's.
+void clipboardMenuItems(AppContext& ctx) {
+    if (ImGui::MenuItem("Cut", "Ctrl+X", false, !ctx.project.empty())) cutPart(ctx);
+    if (ImGui::MenuItem("Copy", "Ctrl+C", false, !ctx.project.empty())) copyPart(ctx);
+    if (ImGui::MenuItem("Paste", "Ctrl+V", false, !ctx.clipboard.empty())) pasteCopied(ctx);
 }
 
 
@@ -643,8 +696,29 @@ int pickPart(const AppContext& ctx, const ViewProjector& proj, ImVec2 mouse) {
 
 double snapTo(double v, double step) { return std::round(v / step) * step; }
 
-// Space and Tunnel > Run live air: start, run or pause live air on the
-// design's wing. Only the Airfoil section has live air.
+// W and Tunnel > Open wind tunnel: the tunnel with the Tests panel beside it, ready to run one.
+void openTunnel(AppContext& ctx) {
+    ctx.showTunnel = ctx.panels.graphs = true;
+    ctx.focusTests = true;
+    ctx.focusPanel = kTunnelWindow;
+}
+
+// Space and Tunnel > Run test: play the sweep in the tunnel, or stop it.
+void runOrStopTest(AppContext& ctx) {
+    if (ctx.project.empty()) return;
+    if (ctx.tunnelTest.running()) {
+        ctx.tunnelTest.stop();
+        ctx.tunnelTestKey.clear();
+        return;
+    }
+    ctx.showTunnel = ctx.panels.graphs = true;
+    ctx.focusPanel = kTunnelWindow;
+    ctx.tunnelLive = false;
+    ctx.tunnelTestRequest = true;
+}
+
+// Space in live air, and Tunnel > Run live air: start, run or pause live air on
+// the design's wing. Only the Airfoil section has live air.
 void runLiveAir(AppContext& ctx) {
     if (ctx.project.kind != DesignKind::Airfoil) return;
     ctx.showTunnel = true;
@@ -734,7 +808,11 @@ void drawMenuBar(AppContext& ctx) {
             addPartMenuItems(ctx);
             ImGui::EndMenu();
         }
-        if (ImGui::MenuItem("Duplicate part", "Ctrl+D")) duplicatePart(ctx);
+        ImGui::Separator();
+        clipboardMenuItems(ctx);
+        if (ImGui::MenuItem("Duplicate part", "Ctrl+D", false, !ctx.project.empty() && !ctx.wholeSelected)) duplicatePart(ctx);
+        if (ImGui::MenuItem("Select all", "Ctrl+A", false, !ctx.project.empty())) ctx.wholeSelected = true;
+        ImGui::Separator();
         if (ImGui::MenuItem("Delete part", "Delete", false, !ctx.project.empty() && !ctx.wholeSelected)) deletePart(ctx);
         if (ImGui::MenuItem(ctx.project.kind == DesignKind::Airframe ? "Delete whole aircraft" : "Delete all parts", ctx.wholeSelected ? "Delete" : nullptr, false,
                             !ctx.project.empty()))
@@ -790,20 +868,13 @@ void drawMenuBar(AppContext& ctx) {
     }
     if (ImGui::BeginMenu("Tunnel")) {
         const bool testing = ctx.tunnelTest.running();
-        if (ImGui::MenuItem(testing ? "Stop test" : "Run test", nullptr, false, !ctx.project.empty())) {
-            if (testing) {
-                ctx.tunnelTest.stop();
-                ctx.tunnelTestKey.clear();
-            } else {
-                ctx.showTunnel = ctx.panels.graphs = true;
-                ctx.focusPanel = kTunnelWindow;
-                ctx.tunnelTestRequest = true;
-            }
-        }
+        if (ImGui::MenuItem("Open wind tunnel", "W")) openTunnel(ctx);
+        tooltip("Show the wind tunnel and the Tests panel.");
+        if (ImGui::MenuItem(testing ? "Stop test" : "Run test", ctx.tunnelLive ? nullptr : "Space", false, !ctx.project.empty())) runOrStopTest(ctx);
         tooltip("Play the change set in the Tests panel through the wind tunnel.");
         ImGui::Separator();
         const bool running = ctx.tunnel && ctx.tunnel->running;
-        if (ImGui::MenuItem(running ? "Pause live air" : "Run live air", "Space", false, ctx.project.kind == DesignKind::Airfoil)) runLiveAir(ctx);
+        if (ImGui::MenuItem(running ? "Pause live air" : "Run live air", ctx.tunnelLive ? "Space" : nullptr, false, ctx.project.kind == DesignKind::Airfoil)) runLiveAir(ctx);
         if (ImGui::MenuItem("Restart live air", "R", false, ctx.tunnel != nullptr)) ctx.tunnelRestart = true;
         ImGui::EndMenu();
     }
@@ -817,6 +888,7 @@ void drawMenuBar(AppContext& ctx) {
             ctx.showGuide = true;
             ctx.guideTab = 0;
         }
+        if (ImGui::MenuItem("Keyboard shortcuts", "F1")) ctx.showShortcuts = true;
         if (ImGui::MenuItem("Lift and drag tips")) {
             ctx.showGuide = true;
             ctx.guideTab = 1;
@@ -889,7 +961,7 @@ void drawAirframePanel(AppContext& ctx) {
     auto& parts = ctx.project.parts;
     ctx.selectedPart = std::clamp(ctx.selectedPart, 0, std::max(0, static_cast<int>(parts.size()) - 1));
     const ImVec2 partsStart = markStart();
-    ImGui::TextDisabled(ctx.project.kind == DesignKind::Airframe ? "Airframe section: body, wings, tails" : "Airfoil section: wings");
+    ImGui::TextDisabled(ctx.project.kind == DesignKind::Airframe ? "Airframe" : "Airfoil");
     tooltip(ctx.project.kind == DesignKind::Airframe
                 ? "A whole plane. Add a body, wings, tails and fins. Bring in wings from My wings."
                 : "Wings only. Test their lift and drag, then Save to My wings to use them on an airframe.");
@@ -898,12 +970,14 @@ void drawAirframePanel(AppContext& ctx) {
     if (parts.empty() || ctx.selectedPart != lastSelected) ctx.wholeSelected = false;
     const bool airframe = ctx.project.kind == DesignKind::Airframe;
     const char* deleteAllText = airframe ? "Delete whole aircraft" : "Delete all parts";
-    bool removeAll = false, removeOne = false, copyOne = false;
+    bool removeAll = false, removeOne = false, copyOne = false, cutOne = false, pasteOne = false;  // done after the list is drawn
     const ImGuiTreeNodeFlags rootFlags = ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow |
                                          (ctx.wholeSelected ? ImGuiTreeNodeFlags_Selected : 0);
     const bool rootOpen = ImGui::TreeNodeEx("##project", rootFlags, "%s", ctx.project.name.c_str());
     if (!parts.empty() && (ImGui::IsItemClicked() || ImGui::IsItemClicked(ImGuiMouseButton_Right)) && !ImGui::IsItemToggledOpen()) ctx.wholeSelected = true;
     if (!parts.empty() && ImGui::BeginPopupContextItem("##wholeMenu")) {
+        clipboardMenuItems(ctx);
+        ImGui::Separator();
         removeAll = ImGui::MenuItem(deleteAllText, "Delete");
         ImGui::EndPopup();
     }
@@ -930,6 +1004,9 @@ void drawAirframePanel(AppContext& ctx) {
                 ctx.wholeSelected = false;
             }
             if (ImGui::BeginPopupContextItem("##partMenu")) {
+                if (ImGui::MenuItem("Cut", "Ctrl+X")) cutOne = true;
+                if (ImGui::MenuItem("Copy", "Ctrl+C")) copyPart(ctx);
+                if (ImGui::MenuItem("Paste", "Ctrl+V", false, !ctx.clipboard.empty())) pasteOne = true;
                 copyOne |= ImGui::MenuItem("Duplicate", "Ctrl+D");
                 removeOne |= ImGui::MenuItem("Delete", "Delete");
                 ImGui::EndPopup();
@@ -946,6 +1023,8 @@ void drawAirframePanel(AppContext& ctx) {
     lastSelected = ctx.selectedPart;
     if (removeAll) deleteAll(ctx);
     else if (removeOne) deletePart(ctx);
+    else if (cutOne) cutPart(ctx);
+    else if (pasteOne) pasteCopied(ctx);
     else if (copyOne) duplicatePart(ctx);
     markEnd(ctx, "parts", partsStart);
     ImGui::Spacing();
@@ -954,7 +1033,7 @@ void drawAirframePanel(AppContext& ctx) {
     if (!parts.empty()) {
         // Overall size: drag to stretch the whole design along one direction.
         const glm::dvec3 size = designSize(ctx.results);
-        ImGui::TextDisabled("Whole design size, in metres");
+        ImGui::TextDisabled("Size [m]");
         static const char* kAxis[3] = {"Length", "Width", "Height"};
         static const char* kHelp[3] = {"Nose to tail. Stretching it makes every chord longer.", "Tip to tip. Stretching it makes the wings longer.",
                                        "Bottom to top. Stretching it makes parts thicker and fins taller."};
@@ -1102,14 +1181,14 @@ void drawPropertiesPanel(AppContext& ctx) {
     if (part.isEngine()) {
         if (sectionHeader(ctx, "Engine") && beginProperties("engine")) {
             EngineParams& e = part.engine;
-            propertyRow("Type", "Propeller: an engine turning a propeller (light planes, turboprops). Jet: a jet engine (airliners, business jets).");
+            propertyRow("Type", "Propeller or jet.");
             int type = e.type == EngineType::Jet ? 1 : 0;
             if (ImGui::Combo("##type", &type, "Propeller\0Jet\0")) {
                 e.type = type == 1 ? EngineType::Jet : EngineType::Propeller;
                 changed = true;
             }
             if (e.type == EngineType::Propeller) {
-                propertyRow("Power", "The engine's power at sea level. A light plane has about 100-150 kW; an RC model a few hundred W.");
+                propertyRow("Power", "Shaft power at sea level.");
                 changed |= dragScaled("power", &e.power, 0.001, 0.5, 0.001, 20000.0, "%.2f kW");
                 propertyRow("Propeller", "Propeller diameter. Bigger pushes more air, so more thrust at low speed.");
                 changed |= dragScaled("prop", &e.propDiameter, 1000.0, 2.0, 50.0, 8000.0, "%.0f mm");
@@ -1257,6 +1336,8 @@ void drawViewportPanel(AppContext& ctx) {
         ImGui::End();
         return;
     }
+    ctx.editorShown = true;
+    ctx.editorActive = ImGui::IsWindowFocused() || ImGui::IsWindowHovered();
 
     // Toolbar
     ImGui::SetCursorPos(ImVec2(ImGui::GetStyle().WindowPadding.x + 6.0f, ImGui::GetCursorPosY() + 4.0f));
@@ -1574,7 +1655,7 @@ void drawResultsPanel(AppContext& ctx) {
         resultsSection("Air");
         resultsRow(ctx, "Temperature", format("%.2f", units::kelvinToCelsius(r.air.temperature)), "°C", "ISA 1976");
         resultsRow(ctx, "Pressure", format("%.3f", r.air.pressure / 1000.0), "kPa", "ISA 1976");
-        resultsRow(ctx, "Density", format("%.4f", r.air.density), "kg/m³", "Ideal gas", "How heavy the air is: 1 m³ of air weighs this much.");
+        resultsRow(ctx, "Density", format("%.4f", r.air.density), "kg/m³", "Ideal gas", "");
         resultsRow(ctx, "Viscosity", format("%.4f", r.air.viscosity * 1e6), "µPa·s", "Sutherland",
                    "Dynamic viscosity of air: how 'sticky' it is.");
         resultsRow(ctx, "Speed of sound", format("%.2f", r.air.speedOfSound * ctx.settings.units.perSpeed()), ctx.settings.units.speedName(), "√(γRT)");
@@ -1603,8 +1684,8 @@ void drawResultsPanel(AppContext& ctx) {
             resultsRow(ctx, "Lift", "--", "N", "");
         } else {
             resultsRow(ctx, "Lift", force(a.lift, 2), "N", format(a.lift < 1e4 ? "≈ %.2f kg" : "≈ %.0f kg", a.lift / 9.80665).c_str(),
-                       "Upward force from the air. The kg figure is the mass it could hold up.");
-            resultsRow(ctx, "Drag", force(a.drag, 3), "N", "", "Backward force from the air (what the motor must overcome).");
+                       "The kg figure is the mass this lift can hold up.");
+            resultsRow(ctx, "Drag", force(a.drag, 3), "N", "", "");
             resultsRow(ctx, "  from lift (induced)", force(a.inducedDrag, 3), "N", "",
                        "Drag that comes with making lift: the swirl shed from the tips. Longer, slimmer wings make less.");
             resultsRow(ctx, "  from the surface (profile)", force(a.profileDrag, 3), "N", "",
@@ -1920,6 +2001,36 @@ struct SpeedMap {
     }
 };
 
+// The wind lines' colours, by how fast the air moves there: pale at the wind's
+// own speed, blue where it is slower, orange where it is faster. Not the
+// pressure's rainbow, so the two are not mixed up. shaders/airlines.frag does the same.
+struct LineMap {
+    float slow = 0.8f, fast = 1.2f;  // shares of the wind's speed at the ends
+    // -1 (slowest) to 0 (the wind's speed) to 1 (fastest). Small differences are brought out.
+    [[nodiscard]] float operator()(float r) const {
+        const float t = r < 1.0f ? (1.0f - r) / (1.0f - slow) : (r - 1.0f) / (fast - 1.0f);
+        const float brought = std::sqrt(std::clamp(t, 0.0f, 1.0f));
+        return r < 1.0f ? -brought : brought;
+    }
+};
+// `lighter` (0 to 1) takes it towards white: the dots that ride along a line.
+ImU32 lineColour(float t, float alpha = 1.0f, float lighter = 0.0f) {
+    const glm::vec3 pale(0.84f, 0.86f, 0.88f), blue(0.16f, 0.48f, 1.0f), orange(1.0f, 0.40f, 0.05f);
+    const glm::vec3 c = glm::mix(glm::mix(pale, t < 0.0f ? blue : orange, std::clamp(std::abs(t), 0.0f, 1.0f)), glm::vec3(1.0f), lighter);
+    return ImGui::GetColorU32(ImVec4(c.r, c.g, c.b, alpha));
+}
+
+// From the slowest to the fastest air on these lines, leaving out the odd
+// point right against a surface, in steps of 5% so it holds still in a test.
+LineMap lineMapFor(const std::vector<FlowLine>& lines) {
+    std::vector<float> all;
+    for (const FlowLine& line : lines) all.insert(all.end(), line.speed.begin(), line.speed.end());
+    if (all.empty()) return {};
+    std::sort(all.begin(), all.end());
+    const auto at = [&](double share) { return all[static_cast<std::size_t>(share * static_cast<double>(all.size() - 1))]; };
+    return {std::clamp(std::floor(at(0.02) * 20.0f) / 20.0f, 0.0f, 0.9f), std::clamp(std::ceil(at(0.98) * 20.0f) / 20.0f, 1.1f, 3.0f)};
+}
+
 // A rounded scale range that holds [lo, hi]: steps of 1, 2 or 5 (x 10^n).
 void niceRange(double& lo, double& hi, double& step) {
     const double span = std::max(hi - lo, 1e-9);
@@ -1940,10 +2051,10 @@ struct PressureMap {
     }
 };
 
-// The colour bar in a tunnel picture's top-right corner, from value lo to
-// hi (in the units shown), with toT giving each value's place on the colours.
-void colourBar(ImDrawList* dl, ImVec2 topRight, float height, double lo, double hi, const std::function<float(double)>& toT,
-               const char* title, float s, const char* topWord = nullptr, const char* bottomWord = nullptr) {
+// The colour bar in a tunnel picture's top-right corner (or top-left: `onLeft`),
+// from value lo to hi (in the units shown), with the colour of each value.
+void colourBar(ImDrawList* dl, ImVec2 corner, float height, double lo, double hi, const std::function<ImU32(double)>& colour,
+               const char* title, float s, const char* topWord = nullptr, const char* bottomWord = nullptr, bool onLeft = false) {
     double a = lo, b = hi, step = 1.0;
     niceRange(a, b, step);  // the labels sit on round numbers
     const float barW = 10.0f * s, pad = 8.0f * s;
@@ -1954,7 +2065,8 @@ void colourBar(ImDrawList* dl, ImVec2 topRight, float height, double lo, double 
     const float boxW = std::max(barW + 6.0f * s + labelW, titleW) + 2.0f * pad;
     const float lineH = ImGui::GetTextLineHeight();
     const float words = (topWord ? lineH + 0.5f * pad : 0.0f) + (bottomWord ? lineH + 0.5f * pad : 0.0f);
-    const ImVec2 boxLo(topRight.x - boxW, topRight.y), boxHi(topRight.x, topRight.y + height + lineH + 3.0f * pad + words);
+    const float left = onLeft ? corner.x : corner.x - boxW;
+    const ImVec2 boxLo(left, corner.y), boxHi(left + boxW, corner.y + height + lineH + 3.0f * pad + words);
     dl->AddRectFilled(boxLo, boxHi, IM_COL32(12, 14, 19, 200), 4.0f * s);
     dl->AddText(ImVec2(boxLo.x + pad, boxLo.y + pad), IM_COL32(220, 225, 232, 240), title);
     const ImU32 wordColour = IM_COL32(165, 172, 184, 235);
@@ -1966,7 +2078,7 @@ void colourBar(ImDrawList* dl, ImVec2 topRight, float height, double lo, double 
     const float y0 = top, y1 = y0 + height, x0 = boxLo.x + pad;
     if (bottomWord) dl->AddText(ImVec2(boxLo.x + pad, y1 + 0.5f * pad), wordColour, bottomWord);
     constexpr int kSteps = 48;
-    const auto at = [&](float f) { return speedColour(toT(a + (b - a) * f)); };
+    const auto at = [&](float f) { return colour(a + (b - a) * f); };
     for (int i = 0; i < kSteps; ++i) {
         const float f0 = static_cast<float>(i) / kSteps, f1 = static_cast<float>(i + 1) / kSteps;
         dl->AddRectFilledMultiColor(ImVec2(x0, y1 - (y1 - y0) * f1), ImVec2(x0 + barW, y1 - (y1 - y0) * f0), at(f1), at(f1), at(f0), at(f0));
@@ -1984,13 +2096,20 @@ void colourBar(ImDrawList* dl, ImVec2 topRight, float height, double lo, double 
 // The same for speeds: shares of the wind speed (in whatever unit that is).
 void speedScale(ImDrawList* dl, ImVec2 topRight, float height, const SpeedMap& map, double windSpeed, const char* title, float s) {
     colourBar(dl, topRight, height, map.slow * windSpeed, map.fast * windSpeed,
-              [&](double v) { return map(static_cast<float>(v / windSpeed)); }, title, s);
+              [&](double v) { return speedColour(map(static_cast<float>(v / windSpeed))); }, title, s);
+}
+
+// And the wind lines' speeds, at the top left.
+void lineScale(ImDrawList* dl, ImVec2 topLeft, float height, const LineMap& map, double windSpeed, const DisplayUnits& units, float s) {
+    const double wind = std::max(windSpeed, 0.1) * units.perSpeed();
+    colourBar(dl, topLeft, height, map.slow * wind, map.fast * wind, [&](double v) { return lineColour(map(static_cast<float>(v / wind))); },
+              (std::string("Air speed, ") + units.speedName()).c_str(), s, "faster", "slower", true);
 }
 
 // And for pressures: coefficients shown in pascals above (+) or below (-)
 // the outside air's pressure (Cp x the oncoming air's dynamic pressure q).
 void pressureScale(ImDrawList* dl, ImVec2 topRight, float height, const PressureMap& map, double q, float s) {
-    colourBar(dl, topRight, height, map.lowest * q, q, [&](double v) { return map(static_cast<float>(v / std::max(q, 1e-9))); },
+    colourBar(dl, topRight, height, map.lowest * q, q, [&](double v) { return speedColour(map(static_cast<float>(v / std::max(q, 1e-9)))); },
               "Pressure, Pa", s, "pressing", "suction");
 }
 
@@ -2390,27 +2509,30 @@ void drawAirframe3d(AppContext& ctx, const glm::dvec3& pivot, double alphaDeg, d
 
     // The sheet of lines, sent to the graphics card when it changes. Dots a
     // little apart along them, moving faster in a faster wind.
-    const float spacing = 0.22f * reach;
+    const float spacing = 0.40f * reach;
     static std::string sentKey;
     static float sentSpacing = 0.0f;
+    static LineMap colours;
     const bool haveLines = flowIsFor(ctx, TunnelView::Sheet3d);
     if (haveLines && (sentKey != ctx.flowKey || sentSpacing != spacing)) {
         sentKey = ctx.flowKey;
         sentSpacing = spacing;
         std::vector<ModelPicture::AirPiece> pieces;
+        colours = lineMapFor(ctx.flow.lines);
         for (const FlowLine& line : ctx.flow.lines) {
             // Dots start at a different point on each line, so they don't form
             // columns (but at the same one on the two halves of a parted line).
             const double offset = spacing * std::fmod(0.6180339887 * static_cast<double>(line.rake), 1.0);
-            for (std::size_t k = 1; k < line.points.size() && k < line.time.size(); ++k) {
+            for (std::size_t k = 1; k < line.points.size() && k < line.time.size() && k < line.speed.size(); ++k) {
                 pieces.push_back({glm::vec4(glm::vec3(line.points[k - 1]), static_cast<float>(line.time[k - 1] + offset)),
-                                  glm::vec4(glm::vec3(line.points[k]), static_cast<float>(line.time[k] + offset))});
+                                  glm::vec4(glm::vec3(line.points[k]), static_cast<float>(line.time[k] + offset)),
+                                  glm::vec2(colours(line.speed[k - 1]), colours(line.speed[k]))});
             }
         }
         picture.setAirLines(pieces);
     }
     static float phase = 0.0f;  // as a share of the spacing
-    phase = std::fmod(phase + io.DeltaTime * static_cast<float>(std::clamp(2.5 * speed, 10.0, 700.0) / 77.0), 1.0f);
+    phase = std::fmod(phase + io.DeltaTime * static_cast<float>(std::clamp(2.5 * speed, 10.0, 700.0) / 140.0), 1.0f);
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->PushClipRect(origin, end, true);
@@ -2423,7 +2545,7 @@ void drawAirframe3d(AppContext& ctx, const glm::dvec3& pivot, double alphaDeg, d
     const ImVec2 fb = io.DisplayFramebufferScale;
     ModelPicture::AirDots air;
     air.lineWidth = 1.1f * s * fb.x;
-    air.dotSize = 2.9f * s * fb.x;
+    air.dotSize = 2.2f * s * fb.x;
     air.spacing = spacing;
     air.phase = phase * spacing;
     air.distance = cam.distance;
@@ -2436,6 +2558,9 @@ void drawAirframe3d(AppContext& ctx, const glm::dvec3& pivot, double alphaDeg, d
         pressureScale(dl, ImVec2(end.x - 8.0f * s, origin.y + 8.0f * s), std::min(140.0f * s, 0.40f * size.y), *pressure,
                       std::max(0.5 * ctx.results.air.density * speed * speed, 1e-6), s);
     }
+    if (ctx.project.tunnel.lines && haveLines && !ctx.flow.lines.empty()) {
+        lineScale(dl, ImVec2(origin.x + 8.0f * s, origin.y + 8.0f * s), std::min(140.0f * s, 0.40f * size.y), colours, speed, ctx.settings.units, s);
+    }
     const ImVec2 capPos(origin.x + 8.0f * s, end.y - ImGui::GetTextLineHeight() - 6.0f * s);
     dl->AddRectFilled(ImVec2(origin.x, capPos.y - 4.0f * s), end, IM_COL32(20, 23, 30, 235));
     dl->AddText(capPos, IM_COL32(200, 205, 215, 230), "Left drag: turn     Right drag: move     Wheel: zoom     F: fit");
@@ -2443,10 +2568,11 @@ void drawAirframe3d(AppContext& ctx, const glm::dvec3& pivot, double alphaDeg, d
     pictureHelp(ctx, end, capPos.y,
                 "The whole design in the wind, coloured by the pressure on its skin (scale at the top right, in pascals):\n"
                 "  red = the air presses hard (where it runs into the nose), green = normal, blue = suction.\n"
+                "The lines show the air's speed (scale at the top left): orange = faster than the wind, blue = slower.\n"
                 "Each line of air meets the wing's front edge and parts: half goes over the top, half underneath.\n"
                 "Behind the wing the air is pushed down, which is the lift, and it curls up round the tips.\n"
                 "Past the stall the top lines leave the wing before its back edge.\n"
-                "The white dots move with the air in slow motion. They get over the top first: the air is faster there.");
+                "The small dots move with the air in slow motion. They get over the top first: the air is faster there.");
 }
 
 void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double alphaDeg, double speed, ImVec2 size) {
@@ -2587,24 +2713,18 @@ void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double al
     // (2.5 pixels a second for each m/s), so a speed test shows its speed.
     static double phasePx = 0.0;
     const double pxPerSecond = std::clamp(2.5 * speed, 10.0, 700.0) * s;
-    const double spacingPx = 42.0 * s;
+    const double spacingPx = 80.0 * s;
     phasePx = std::fmod(phasePx + ImGui::GetIO().DeltaTime * pxPerSecond, spacingPx);
     const double spacing = spacingPx / scale, phase = phasePx / scale;  // in metres of wind travel
     // The colour scale: from the slowest to the fastest air on these lines
     // (ignoring the odd point right against a surface), worked out once per set.
     static SpeedMap smap;
+    static LineMap colours;
     static std::string smapKey = "-";
     if (smapKey != ctx.flowKey) {
         smapKey = ctx.flowKey;
         if (swirl) smap = SpeedMap{0.0f, std::max(ctx.flow.swirl.fastest, 0.005f), true};
-        std::vector<float> all;
-        for (const FlowLine& line : ctx.flow.lines) all.insert(all.end(), line.speed.begin(), line.speed.end());
-        if (!all.empty()) {
-            std::sort(all.begin(), all.end());
-            const float lo = all[static_cast<std::size_t>(0.01 * static_cast<double>(all.size() - 1))];
-            const float hi = all[static_cast<std::size_t>(0.99 * static_cast<double>(all.size() - 1))];
-            smap = SpeedMap{std::min(lo, 0.96f), std::max(hi, 1.04f), false};
-        }
+        else colours = lineMapFor(ctx.flow.lines);
     }
     const auto drawLines = [&] {
         if (!project.tunnel.lines || !flowIsFor(ctx, view)) return;  // (not the last view's, while this one's are worked out)
@@ -2622,13 +2742,14 @@ void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double al
             for (std::size_t k = 1; k < line.points.size(); ++k) {
                 const ImVec2 a = toScreen(glm::dvec2(map(line.points[k - 1])));
                 const ImVec2 b = toScreen(glm::dvec2(map(line.points[k])));
-                // A plain pale yellow, so the colours on the plane (its pressure) stand out.
-                dl->AddLine(a, b, IM_COL32(242, 228, 150, 175), thick);
+                const float speedHere = k < line.speed.size() ? 0.5f * (line.speed[k - 1] + line.speed[k]) : 1.0f;
+                dl->AddLine(a, b, lineColour(colours(speedHere), 0.85f), thick);
                 if (!dots) continue;
                 const double t0 = line.time[k - 1], t1 = line.time[k];
                 for (double t = offset + std::ceil((t0 - offset) / spacing) * spacing; t < t1; t += spacing) {
                     const float f = static_cast<float>((t - t0) / std::max(t1 - t0, 1e-12));
-                    dl->AddCircleFilled(ImVec2(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f), 1.6f * s, IM_COL32(240, 244, 252, 150), 8);
+                    dl->AddCircleFilled(ImVec2(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f), 1.2f * s,
+                                        lineColour(colours(speedHere), 0.9f, 0.55f), 8);
                 }
             }
         }
@@ -2677,6 +2798,9 @@ void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double al
         pressureScale(dl, ImVec2(end.x - 8.0f * s, origin.y + 8.0f * s), std::min(140.0f * s, 0.40f * size.y), pmap,
                       std::max(0.5 * ctx.results.air.density * speed * speed, 1e-6), s);
     }
+    if (!swirl && project.tunnel.lines && flowIsFor(ctx, view) && !ctx.flow.lines.empty()) {
+        lineScale(dl, ImVec2(origin.x + 8.0f * s, origin.y + 8.0f * s), std::min(140.0f * s, 0.40f * size.y), colours, speed, ctx.settings.units, s);
+    }
     const char* kCaptions[kTunnelViewCount] = {
         "Air flows left to right", "Air flows right to left", "Air flows left to right", "Air flows left to right",
         "Air flows towards you", "Air flows away from you"};
@@ -2690,8 +2814,9 @@ void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double al
         "(scale at the top right, in pascals above or below the still air's pressure):\n"
         "  red = the air presses hard (where it runs into the nose), green = normal, blue = suction.\n"
         "Lift is the difference between the wing's two sides: suction on top, more pressure underneath.\n"
-        "Each pale line follows the air down the middle of the plane.\n\n"
-        "The white dots ride with the air in slow motion: faster wind, faster dots.\n"
+        "Each line follows the air down the middle of the plane. Its colour is the air's speed\n"
+        "(scale at the top left): orange = faster than the wind, blue = slower.\n\n"
+        "The small dots ride with the air in slow motion: faster wind, faster dots.\n"
         "The lines keep their shape at any speed (faster air takes the same paths); it just pushes harder,\n"
         "so lift and drag grow with the speed squared. Changing the pitch is what bends the lines.",
         nullptr,
@@ -2760,9 +2885,7 @@ void drawLiveAir(AppContext& ctx) {
     if (!t) {
         ImGui::Spacing();
         if (!ctx.tunnelError.empty()) ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.40f, 1.0f), "%s", ctx.tunnelError.c_str());
-        ImGui::TextWrapped("Press Start to run the particle wind tunnel: the air simulated as packets of particles that stream and "
-                           "collide in every cell (lattice Boltzmann method) on the graphics card. It shows the swirls and the wake "
-                           "forming in time. It drains a laptop battery faster: plug in for long runs.");
+        ImGui::TextDisabled("Not running.");
         return;
     }
 
@@ -2816,7 +2939,7 @@ void drawLiveAir(AppContext& ctx) {
             ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.40f, 1.0f),
                                "The simulation became unstable and stopped. Try less pitch.");
         }
-        ImGui::TextDisabled("Tunnel %.2f x %.2f x %.2f m, %d x %d x %d cells of %.1f mm. Air flows left to right.", d.nx() * run.dx,
+        ImGui::TextDisabled("Tunnel %.2f x %.2f x %.2f m, %d x %d x %d cells of %.1f mm.", d.nx() * run.dx,
                             d.ny() * run.dx, d.nz() * run.dx, d.nx(), d.ny(), d.nz(), run.dx * 1000.0);
         const bool settled = t->chordsTravelled() >= 10.0;
         if (ImGui::BeginTable("##liveNumbers", 4, tf)) {
@@ -2919,6 +3042,7 @@ void drawTunnelPanel(AppContext& ctx) {
         ImGui::End();
         return;
     }
+    ctx.tunnelShown = true;
     const float s = ctx.dpiScale;
     TunnelSettings& ts = ctx.project.tunnel;
     Project& project = ctx.project;
@@ -3143,11 +3267,11 @@ void drawTunnelPanel(AppContext& ctx) {
     scrollIfTutorial(ctx, "tunnel.numbers");
     const bool ratio = now.ok && std::abs(now.drag) > 1e-9;
     std::vector<Tile> tiles = {
-        {"Lift", now.ok ? tunnelNumber(now.lift) : "-", "N", "Upward force from the air."},
-        {"Drag", now.ok ? tunnelNumber(now.drag) : "-", "N", "Backward force from the air: what a motor (or gravity, in a glide) must overcome."},
-        {"Lift / drag", ratio ? format("%.1f", now.lift / now.drag) : "-", "", "Efficiency: a glider with L/D 20 travels 20 m forward for every 1 m it sinks."},
+        {"Lift", now.ok ? tunnelNumber(now.lift) : "-", "N", ""},
+        {"Drag", now.ok ? tunnelNumber(now.drag) : "-", "N", ""},
+        {"Lift / drag", ratio ? format("%.1f", now.lift / now.drag) : "-", "", ""},
         {"Stall", !now.ok ? "-" : now.stalledShare > 0.02 ? format("%.0f%%", 100.0 * now.stalledShare) : "No", now.stalledShare > 0.02 ? "of wing" : "",
-         "Stall: the air stops following the top of the wing. Lift stops rising and drag climbs fast."}};
+         "Share of the wing that is stalled."}};
     // The flight numbers stay as they were while a test plays, so nothing jumps.
     static FlightNumbers flight;
     if (!testing) flight = fl;
@@ -3156,30 +3280,28 @@ void drawTunnelPanel(AppContext& ctx) {
     const auto otherSpeed = [&](double v) { return units.speed == SpeedUnit::KilometresPerHour ? format("%.1f m/s", v) : format("%.0f km/h", 3.6 * v); };
     if (flies) {
         tiles.push_back({"Stall speed", format("%.1f", flight.stallSpeed * units.perSpeed()), units.speedName(),
-                         otherSpeed(flight.stallSpeed) + ". The slowest it can fly: below this the wing can't make enough lift for the weight."});
+                         otherSpeed(flight.stallSpeed) + ". Slowest level flight."});
         if (flight.hasEngines) {
-            const std::string help = "Fastest level flight: where the engines' thrust just equals the drag.\n"
-                                     "'>' means it's still speeding up at Mach 0.85, where the search stops.\n"
-                                     "The extra drag near the speed of sound isn't included, so a fast jet's real top speed is lower.";
+            const std::string help = flight.topSpeedLimited ? "Fastest level flight. The search stops at Mach 0.85." : "Fastest level flight.";
             if (flight.canFlyLevel) {
                 tiles.push_back({"Top speed", format(flight.topSpeedLimited ? "> %.0f" : "%.1f", flight.topSpeed * units.perSpeed()), units.speedName(),
                                  otherSpeed(flight.topSpeed) + ". " + help});
             } else {
-                tiles.push_back({"Top speed", "None", "", "The engines are too weak for level flight.\n" + help});
+                tiles.push_back({"Top speed", "None", "", "The engines are too weak for level flight."});
             }
         } else {
-            tiles.push_back({"Glide", format("%.1f : 1", flight.bestGlide), "", "With no engine: how far it glides forward for each metre it drops, at its best speed."});
+            tiles.push_back({"Glide", format("%.1f : 1", flight.bestGlide), "", "Distance for each metre of height lost, at the best speed."});
         }
     }
     ImGui::Spacing();
     drawTiles(ctx, tiles);
 
-    // What they mean, in a sentence or two. Left out during a test, with its space kept.
+    // Whether it flies, in one line. Left out during a test, with its space kept.
     static float sentenceH = 0.0f;
     if (testing) {
         if (sentenceH > 0.0f) ImGui::Dummy(ImVec2(0.0f, sentenceH));
     } else {
-        const std::string sentence = describeNow(project, now, fl.ok ? &fl : nullptr, units);
+        const std::string sentence = describeNow(project, now, fl.ok ? &fl : nullptr);
         if (!sentence.empty()) {
             ImGui::PushTextWrapPos(0.0f);
             ImGui::TextUnformatted(sentence.c_str());
@@ -3225,7 +3347,7 @@ void drawTunnelPanel(AppContext& ctx) {
         resultsRow(ctx, "Wing area", format(ctx.results.referenceArea < 10.0 ? "%.5f" : "%.3f", ctx.results.referenceArea), "m²", "", "The main wing seen from above, both sides together.");
         ImGui::EndTable();
     }
-    if (airframe && project.mass <= 0.0) ImGui::TextDisabled("No mass set (Design panel), so no flight numbers.");
+    if (airframe && project.mass <= 0.0) ImGui::TextDisabled("No mass set.");
     markEnd(ctx, "tunnel.numbers", numbersStart);
     numbersH = ImGui::GetCursorScreenPos().y - numbersStart.y + ImGui::GetStyle().ItemSpacing.y;
     ImGui::End();
@@ -3301,7 +3423,7 @@ void drawGraphsPanel(AppContext& ctx) {
             ctx.showTunnel = true;  // to watch it
             ctx.focusPanel = kTunnelWindow;
         }
-        tooltip("Play the change in the wind tunnel, from one value to the other, recording lift and drag 20 times a second.");
+        tooltip("Play the change in the wind tunnel and record lift and drag.");
     } else if (ImGui::Button("Stop")) {
         test.stop();
         ctx.tunnelTestKey.clear();
@@ -3368,12 +3490,12 @@ void drawGraphsPanel(AppContext& ctx) {
     const ImVec4 lineColour = light ? ImVec4(0.11f, 0.17f, 0.29f, 1.0f) : ImVec4(0.86f, 0.89f, 0.95f, 1.0f);
     const ImVec4 weightColour = light ? ImVec4(0.45f, 0.48f, 0.55f, 1.0f) : ImVec4(0.70f, 0.73f, 0.80f, 1.0f);
 
-    // The words under the graphs: a line for the curve, the whole story after a timed test.
-    const std::string words = testing ? "" : &sweep == &test ? describeTest(project, sweep, units) : describeCurve(project, sweep, units);
+    // One line under the graphs.
+    const std::string words = testing ? "" : describeCurve(project, sweep, units);
     const float wordsH = words.empty() ? 0.0f : ImGui::CalcTextSize(words.c_str(), nullptr, false, ImGui::GetContentRegionAvail().x).y + ImGui::GetStyle().ItemSpacing.y;
 
     const ImVec2 graphsStart = markStart();
-    const float headH = 2.0f * ImGui::GetTextLineHeight() + 3.0f * ImGui::GetStyle().ItemSpacing.y;
+    const float headH = ImGui::GetTextLineHeight() + 2.0f * ImGui::GetStyle().ItemSpacing.y;
     const float each = std::max(130.0f * s, (ImGui::GetContentRegionAvail().y - wordsH - 4.0f * s) / 3.0f - headH);
     // While a test plays, the scale is already the one it will end on, from the graphs before it.
     const TunnelTest* whole = testing && ctx.curveKey == ctx.tunnelTestKey && ctx.curve.what() == what ? &ctx.curve : nullptr;
@@ -3387,21 +3509,15 @@ void drawGraphsPanel(AppContext& ctx) {
             for (const auto& p : whole->samples()) cover(&y == &lift ? p.lift : &y == &drag ? p.drag : std::abs(p.drag) > 1e-9 ? p.lift / p.drag : 0.0);
         }
         // The weight, unless the lift is so far below it that the curve would be squashed flat.
-        const bool hasWeight = weight > 0.0 && &y == &lift, weightFits = hasWeight && weight <= 1.8 * hi;
+        const bool weightFits = weight > 0.0 && &y == &lift && weight <= 1.8 * hi;
         if (weightFits) cover(weight);
         const double room = hi > lo ? hi - lo : std::max(1.0, std::abs(hi));
         lo -= 0.06 * room;
         hi += 0.15 * room;
-        const std::string about = &y == &ld     ? "Lift divided by drag. Higher is better."
-                                  : &y == &drag ? "Backward force. Lower is better."
-                                  : weightFits  ? "Upward force. The dashed line is the weight."
-                                  : hasWeight   ? "Upward force. Far below the weight, " + tunnelNumber(std::round(weight)) + " N."
-                                                : "Upward force.";
         ImGui::TextUnformatted((name + against).c_str());
         ImGui::SameLine();
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(nowText.c_str()).x);
         ImGui::TextUnformatted(nowText.c_str());
-        ImGui::TextDisabled("%s", about.c_str());
         const std::string id = std::string("##") + name;
         const std::string yLabel = std::string(name) + (*unit ? std::string(" [") + unit + "]" : "");
         double top = std::max(std::abs(lo), std::abs(hi));
@@ -3491,9 +3607,6 @@ void drawSpanPanel(AppContext& ctx) {
     }
     const aero::AeroResult& now = ctx.tunnelTest.running() ? ctx.tunnelTest.currentResult() : ctx.aero;
     ImGui::TextUnformatted("Lift along the span");
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled("Which part of the wing works hardest, from the middle of the aircraft out to the tip. The stall usually starts at the highest point.");
-    ImGui::PopTextWrapPos();
     ImPlot::PushStyleVar(ImPlotStyleVar_FitPadding, ImVec2(0.02f, 0.07f));
     if (ImPlot::BeginPlot("##spanPlot", ImVec2(-1, -1), ImPlotFlags_NoMenus)) {
         ImPlot::SetupAxes("Distance from the middle [m]", "Lift coefficient", ImPlotAxisFlags_AutoFit, ImPlotAxisFlags_AutoFit);
@@ -3597,6 +3710,91 @@ void drawGuide(AppContext& ctx) {
     ImGui::End();
 }
 
+namespace {
+
+// Every key, for Help > Keyboard shortcuts. The documentation has the same list (appendix B).
+struct ShortcutLine {
+    const char* group;
+    const char* keys;
+    const char* what;
+};
+constexpr ShortcutLine kShortcutList[] = {
+    {"File", "Ctrl+N", "New design"},
+    {"File", "Ctrl+O", "Open"},
+    {"File", "Ctrl+S", "Save"},
+    {"File", "Ctrl+Shift+S", "Save as"},
+    {"File", "F12", "Save a screenshot"},
+    {"Edit", "Ctrl+Z", "Undo"},
+    {"Edit", "Ctrl+Y or Ctrl+Shift+Z", "Redo"},
+    {"Edit", "Ctrl+X", "Cut the part"},
+    {"Edit", "Ctrl+C", "Copy the part"},
+    {"Edit", "Ctrl+V", "Paste, also into another design"},
+    {"Edit", "Ctrl+D", "Duplicate the part"},
+    {"Edit", "Ctrl+A", "Select all parts"},
+    {"Edit", "Delete", "Delete what is selected"},
+    {"3D editor", "Tab or Shift+Tab", "Select the next or previous part"},
+    {"3D editor", "Up or Down", "Move the part forward or back"},
+    {"3D editor", "Left or Right", "Move the part left or right"},
+    {"3D editor", "Page Up or Page Down", "Move the part up or down"},
+    {"3D editor", "Ctrl + those keys", "Move it 10 times as far"},
+    {"3D editor", "M", "Mirror on or off"},
+    {"3D editor", "H", "Handles on or off"},
+    {"Views", "E", "3D Editor"},
+    {"Views", "W", "Wind Tunnel and Tests"},
+    {"Views", "1", "3D"},
+    {"Views", "2 or 3", "Left or right side"},
+    {"Views", "4 or 5", "Top or bottom"},
+    {"Views", "6 or 7", "Nose or back"},
+    {"Views", "F", "Fit the design in the view"},
+    {"Wind tunnel", "Space", "Run or stop the test (live air: run or pause)"},
+    {"Wind tunnel", "L", "Lines on or off"},
+    {"Wind tunnel", "R", "Restart live air"},
+    {"Help", "F1", "This list"},
+};
+
+void drawShortcutsWindow(AppContext& ctx) {
+    if (ctx.showShortcuts) {
+        ImGui::OpenPopup("Keyboard shortcuts");
+        ctx.showShortcuts = false;
+    }
+    const float s = ctx.dpiScale;
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, 0.92f * ImGui::GetMainViewport()->Size.y));
+    if (!ImGui::BeginPopupModal("Keyboard shortcuts", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) return;
+    // Two columns of groups, so it fits a small screen.
+    const auto column = [&](std::initializer_list<const char*> groups) {
+        ImGui::BeginGroup();
+        for (const char* group : groups) {
+            ImGui::TextDisabled("%s", group);
+            if (ImGui::BeginTable(group, 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit, ImVec2(480.0f * s, 0.0f))) {
+                ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthFixed, 170.0f * s);
+                ImGui::TableSetupColumn("What", ImGuiTableColumnFlags_WidthFixed, 280.0f * s);
+                for (const ShortcutLine& line : kShortcutList) {
+                    if (std::string_view(line.group) != group) continue;
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(line.keys);
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(line.what);
+                }
+                ImGui::EndTable();
+            }
+            ImGui::Spacing();
+        }
+        ImGui::EndGroup();
+    };
+    column({"File", "Edit"});
+    ImGui::SameLine(0.0f, 20.0f * s);
+    column({"3D editor", "Views", "Wind tunnel", "Help"});
+    if (ImGui::Button("Close", ImVec2(120.0f * s, 0)) || (!ImGui::IsWindowAppearing() && ImGui::IsKeyPressed(ImGuiKey_F1, false)) ||
+        ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+}
+
+}  // namespace
+
 void drawDialogs(AppContext& ctx) {
     if (ctx.showAbout) {
         ImGui::OpenPopup("About Aerowright");
@@ -3649,11 +3847,13 @@ void drawDialogs(AppContext& ctx) {
         ImGui::BulletText("3D Editor (middle tab): drag the dots to shape a part. Left drag orbits, right drag pans.");
         ImGui::BulletText("File > Save (Ctrl+S) keeps a design. View > Reset layout puts the panels back.");
         ImGui::Spacing();
-        ImGui::TextDisabled("Help > Tutorial walks through every box; Help > Guide to every value explains each one.");
+        ImGui::TextDisabled("Help > Tutorial walks through every box; Help > Guide to every value explains each one. F1 lists the keys.");
         ImGui::Spacing();
         if (ImGui::Button("Close", ImVec2(120, 0))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
+
+    drawShortcutsWindow(ctx);
 
     // --- Save changes? (before New / Open / Exit throws away edits) ----------
     const float buttonW = 120.0f * ctx.dpiScale;
@@ -3762,27 +3962,101 @@ void drawDialogs(AppContext& ctx) {
 
 void handleShortcuts(AppContext& ctx) {
     const ImGuiIO& io = ImGui::GetIO();
-    if (io.WantTextInput) return;
-    // File shortcuts only when no dialog is open.
-    if (io.KeyCtrl && !io.KeyAlt && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
-        if (ImGui::IsKeyPressed(ImGuiKey_N, false)) {
+    ctx.nudging = false;
+    // Not while typing, and not behind a menu or a dialog.
+    if (io.WantTextInput || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) return;
+    const auto pressed = [](ImGuiKey key, bool repeat = false) { return ImGui::IsKeyPressed(key, repeat); };
+    // Takes a key away from ImGui's own keyboard control (which would press the last button again).
+    const auto own = [](ImGuiKey key) { ImGui::SetKeyOwner(key, ImGui::GetID("##shortcuts")); };
+    auto& parts = ctx.project.parts;
+    const bool inEditor = ctx.editorShown && ctx.editorActive && !io.KeyAlt;
+
+    if (io.KeyCtrl && !io.KeyAlt) {
+        if (pressed(ImGuiKey_N)) {
             ctx.showHome = true;
             ctx.homeCard = 3;
         }
-        if (ImGui::IsKeyPressed(ImGuiKey_O, false)) ctx.fileRequest = FileAction::Open;
-        if (ImGui::IsKeyPressed(ImGuiKey_S, false)) ctx.fileRequest = io.KeyShift ? FileAction::SaveAs : FileAction::Save;
-        if (ImGui::IsKeyPressed(ImGuiKey_Z, true)) {
+        if (pressed(ImGuiKey_O)) ctx.fileRequest = FileAction::Open;
+        if (pressed(ImGuiKey_S)) ctx.fileRequest = io.KeyShift ? FileAction::SaveAs : FileAction::Save;
+        if (pressed(ImGuiKey_Z, true)) {
             if (io.KeyShift) ctx.redo();
             else ctx.undo();
         }
-        if (ImGui::IsKeyPressed(ImGuiKey_Y, true)) ctx.redo();
-        if (ImGui::IsKeyPressed(ImGuiKey_D, false)) duplicatePart(ctx);
+        if (pressed(ImGuiKey_Y, true)) ctx.redo();
+        if (!io.KeyShift && ctx.dragHandle < 0) {
+            if (pressed(ImGuiKey_X)) cutPart(ctx);
+            if (pressed(ImGuiKey_C)) copyPart(ctx);
+            if (pressed(ImGuiKey_V)) pasteCopied(ctx);
+            if (pressed(ImGuiKey_D)) duplicatePart(ctx);
+            if (pressed(ImGuiKey_A)) ctx.wholeSelected = !parts.empty();
+        }
     }
-    if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) && !io.KeyCtrl && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) deletePart(ctx);
-    if (ImGui::IsKeyPressed(ImGuiKey_F12, false)) ctx.screenshotRequested = true;
-    if (ImGui::IsKeyPressed(ImGuiKey_Space, false) && !io.KeyCtrl && !io.KeyAlt && ctx.showTunnel) runLiveAir(ctx);
-    if (ImGui::IsKeyPressed(ImGuiKey_R, false) && !io.KeyCtrl && !io.KeyAlt && ctx.tunnel) ctx.tunnelRestart = true;
-    if (ImGui::IsKeyPressed(ImGuiKey_F, false) && !io.KeyCtrl && !io.KeyAlt) ctx.fitCameraSmoothly = ctx.fitTunnelCamera = true;
+
+    // The 3D editor: arrows and Page Up / Down move the part, Tab picks another.
+    if (inEditor && !parts.empty() && ctx.dragHandle < 0) {
+        static constexpr struct {
+            ImGuiKey key;
+            double x, y, z;  // back, right, up
+        } kMoves[] = {{ImGuiKey_UpArrow, -1, 0, 0}, {ImGuiKey_DownArrow, 1, 0, 0}, {ImGuiKey_LeftArrow, 0, -1, 0},
+                      {ImGuiKey_RightArrow, 0, 1, 0}, {ImGuiKey_PageUp, 0, 0, 1}, {ImGuiKey_PageDown, 0, 0, -1}};
+        ctx.selectedPart = std::clamp(ctx.selectedPart, 0, static_cast<int>(parts.size()) - 1);
+        const double step = nudgeStep(ctx.results) * (io.KeyCtrl ? 10.0 : 1.0);
+        for (const auto& m : kMoves) {
+            own(m.key);
+            if (ctx.wholeSelected || io.KeyShift) continue;
+            ctx.nudging |= ImGui::IsKeyDown(m.key);
+            if (!pressed(m.key, true)) continue;
+            nudgePart(parts[static_cast<std::size_t>(ctx.selectedPart)], step * glm::dvec3(m.x, m.y, m.z));
+            ctx.markEdited();
+        }
+        own(ImGuiKey_Tab);
+        if (!io.KeyCtrl && pressed(ImGuiKey_Tab, true)) {
+            const int n = static_cast<int>(parts.size());
+            ctx.selectedPart = ctx.wholeSelected ? 0 : (ctx.selectedPart + (io.KeyShift ? n - 1 : 1)) % n;
+            ctx.wholeSelected = false;
+        }
+    }
+
+    if (io.KeyCtrl || io.KeyAlt || io.KeyShift) return;
+    if (pressed(ImGuiKey_F1)) ctx.showShortcuts = true;
+    if (pressed(ImGuiKey_F12)) ctx.screenshotRequested = true;
+    if (pressed(ImGuiKey_Delete) && ctx.dragHandle < 0) deletePart(ctx);
+    if (pressed(ImGuiKey_E)) {
+        ctx.panels.viewport = true;
+        ctx.focusPanel = kViewportWindow;
+    }
+    if (pressed(ImGuiKey_W)) openTunnel(ctx);
+    if (pressed(ImGuiKey_F)) ctx.fitCameraSmoothly = ctx.fitTunnelCamera = true;
+    if (ctx.editorShown && ctx.dragHandle < 0) {
+        if (pressed(ImGuiKey_M)) mirrorPart(ctx);
+        if (pressed(ImGuiKey_H)) ctx.showHandles = !ctx.showHandles;
+    }
+
+    // 1 to 7: the same sides in the 3D editor and in the tunnel, in the order of the tunnel's buttons.
+    static constexpr ViewAngles kSides[7] = {views::kIsometric, views::kLeft, views::kRight, views::kTop, views::kBottom, views::kFront, views::kBack};
+    const bool forEditor = ctx.editorShown && (!ctx.tunnelShown || ctx.editorActive);
+    for (int i = 0; i < 7; ++i) {
+        if (!pressed(static_cast<ImGuiKey>(ImGuiKey_1 + i)) && !pressed(static_cast<ImGuiKey>(ImGuiKey_Keypad1 + i))) continue;
+        if (forEditor) {
+            ctx.camera.lookFrom(kSides[i]);
+        } else if (ctx.tunnelShown && ctx.project.kind == DesignKind::Airframe) {
+            ctx.tunnel3d = i == 0;
+            if (i > 0) ctx.tunnelView = i - 1;
+        }
+    }
+
+    if (ctx.showTunnel) {
+        own(ImGuiKey_Space);
+        if (pressed(ImGuiKey_Space)) {
+            if (ctx.tunnelLive && ctx.project.kind == DesignKind::Airfoil) runLiveAir(ctx);
+            else runOrStopTest(ctx);
+        }
+    }
+    if (ctx.tunnelShown && pressed(ImGuiKey_L) && !ctx.tunnelLive) {
+        ctx.project.tunnel.lines = !ctx.project.tunnel.lines;
+        ctx.markEdited();
+    }
+    if (pressed(ImGuiKey_R) && ctx.tunnel && ctx.tunnelLive) ctx.tunnelRestart = true;
 }
 
 }  // namespace aw::ui

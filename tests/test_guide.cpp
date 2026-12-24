@@ -24,7 +24,7 @@ TEST_CASE("The guide explains every main value", "[guide]") {
     for (const char* name : {"Mass", "NACA code", "Max camber", "Camber position", "Thickness", "Span", "Sweep", "Dihedral", "Incidence", "Twist",
                              "Tail cone", "Tail end", "Power", "Propeller", "Thrust", "Airspeed", "Pitch", "Altitude", "Temperature offset",
                              "Lift", "Drag", "Lift / drag", "Stall", "Stall speed", "Top speed", "Climb", "Glide", "Pitch to fly level", "Reynolds number",
-                             "Mach number", "Aspect ratio", "Wing area", "Dynamic pressure", "Pitching moment", "Lines", "White dots"}) {
+                             "Mach number", "Aspect ratio", "Wing area", "Dynamic pressure", "Pitching moment", "Lines", "Dots on the lines"}) {
         INFO(name);
         CHECK(has(name));
     }

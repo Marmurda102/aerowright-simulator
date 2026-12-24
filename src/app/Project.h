@@ -109,6 +109,21 @@ glm::dvec3 pointOnBody(const Part& body, double alongShare, double heightShare);
 // the way to the tip.
 glm::dvec3 underWing(const glm::dvec3& root, double halfSpan, double sweepDeg, double dihedralDeg, double share, double length, double diameter);
 
+// Where a jet engine hangs under this wing, `share` of the way to the tip: its
+// casing against the underside, whatever the wing's thickness, camber, sweep
+// and tilt, with most of it ahead of the leading edge.
+glm::dvec3 jetSpot(const Part& wing, const Part& engine, double share);
+
+// How far out along the wing a jet engine belongs (0 root, 1 tip), from the
+// wing's taper and the engine's weight against the plane's, clear of the body.
+// beyond: the share of the next engine in, if there is one (0 = none).
+// Returns less than 0 if the wing is too short to carry it.
+double jetShare(const Project& project, const Part& wing, const Part& engine, double beyond = 0.0);
+
+// Puts the plane's wing-mounted jets where they belong on this wing. Jets on
+// the body (at the tail or inside it) and propellers stay where they are.
+void fitJetsToWing(Project& project, int wingIndex);
+
 // Parts follow what they're fixed to: wings, tails and fins (and engines
 // not under a wing) follow the body they sit on; engines follow the wing they
 // hang from. A part the user moved (or a new one) is fixed again to whatever
@@ -169,7 +184,18 @@ struct Project {
     }
 };
 
+// Adds copies of these parts to a design (Paste, Duplicate). They go where they
+// were copied from; if a part is already there, a wing goes behind it and a
+// body or engine beside it. An airfoil design takes only the wings.
+// Returns how many were added: all that fit, or none if the design would get too many.
+int pasteParts(Project& project, const std::vector<Part>& parts);
+
 struct ProjectResults;
+// How far one press of an arrow key moves a part of this design [m]: a round
+// number near 1/200 of the design's longest side.
+double nudgeStep(const ProjectResults& results);
+// Moves a part. A mirrored part's root stays on the centre line or to its right.
+void nudgePart(Part& part, const glm::dvec3& by);
 
 // Stretch a part or a whole design: sx along the length (x, nose to tail),
 // sy across (y, the width) and sz up (z, the height). Chords, span, sweep,

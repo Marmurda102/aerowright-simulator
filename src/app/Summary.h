@@ -21,17 +21,10 @@ std::string forceText(double newtons);
 // "1,311 kg", "2.4 kg", "0.15 kg".
 std::string massText(double kg);
 
-// How good a lift / drag ratio is, for a wing alone or a whole plane:
-// "low", "fair", "good" or "very high".
-const char* liftDragRating(double liftOverDrag, bool wholePlane);
+// Whether it flies at this speed and pitch, in one short line. flight may be null.
+std::string describeNow(const Project& project, const aero::AeroResult& result, const FlightNumbers* flight);
 
-// The numbers right now, in a sentence or two. flight may be null.
-std::string describeNow(const Project& project, const aero::AeroResult& result, const FlightNumbers* flight, const DisplayUnits& units = {});
-
-// What a finished test showed, in a sentence or two. Empty if it recorded nothing.
-std::string describeTest(const Project& project, const TunnelTest& test, const DisplayUnits& units = {});
-
-// The same in a short line, for the graphs that keep themselves up to date.
+// What a test shows, in one short line. Empty if it recorded nothing.
 std::string describeCurve(const Project& project, const TunnelTest& test, const DisplayUnits& units = {});
 
 }  // namespace aw

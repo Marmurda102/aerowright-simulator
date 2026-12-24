@@ -248,6 +248,17 @@ TEST_CASE("resolution settings out of range are pulled into range", "[file]") {
     REQUIRE(loaded.parts.front().wing.spanStations == kMaxSpanStations);
 }
 
+TEST_CASE("a part position far out of range is pulled into range", "[file]") {
+    TempDir dir;
+    Project far;
+    far.parts.front().position = {1e300, -1e20, 2.5};
+    std::string error;
+    REQUIRE(saveProjectFile(dir.path / "far.awproj", far, error));
+    Project loaded;
+    REQUIRE(loadProjectFile(dir.path / "far.awproj", loaded, error));
+    REQUIRE(loaded.parts.front().position == glm::dvec3(1e4, -1e4, 2.5));
+}
+
 TEST_CASE("project extension check ignores letter case", "[file]") {
     REQUIRE(hasProjectExtension("C:/a/wing.awproj"));
     REQUIRE(hasProjectExtension("wing.AWPROJ"));
@@ -353,4 +364,78 @@ TEST_CASE("A blank design saves and opens and computes nothing", "[project]") {
     CHECK(model.solve(model.conditions(one, aw::evaluate(one))).ok);
     model.prepare(back);
     CHECK_FALSE(model.solve(model.conditions(back, r)).ok);
+}
+
+TEST_CASE("Pasting parts", "[project][paste]") {
+    Project plane;
+    plane.kind = DesignKind::Airframe;
+    plane.parts.clear();
+    Part body;
+    body.kind = PartKind::Body;
+    body.name = "Body";
+    Part wing;
+    wing.name = "Wing";
+    wing.position = {0.4 * body.body.length, 0.0, 0.0};
+    plane.parts = {body, wing};
+    syncMounts(plane);
+    REQUIRE(plane.parts[1].mountedOn == 0);
+
+    SECTION("a copy never sits on top of the original") {
+        REQUIRE(pasteParts(plane, {plane.parts[1]}) == 1);
+        REQUIRE(pasteParts(plane, {plane.parts[1]}) == 1);
+        REQUIRE(plane.parts.size() == 4);
+        CHECK(plane.parts[2].name == "Wing copy");
+        CHECK(plane.parts[2].position.x > plane.parts[1].position.x);
+        CHECK(plane.parts[3].position.x > plane.parts[2].position.x);
+        CHECK(plane.parts[2].wing.span == plane.parts[1].wing.span);
+    }
+    SECTION("a cut part goes back exactly where it was") {
+        const Part cut = plane.parts[1];
+        plane.parts.pop_back();
+        REQUIRE(pasteParts(plane, {cut}) == 1);
+        CHECK(glm::length(plane.parts[1].position - cut.position) < 1e-12);
+        CHECK(plane.parts[1].name == "Wing");
+    }
+    SECTION("a whole plane keeps its wing on its own body") {
+        REQUIRE(pasteParts(plane, std::vector<Part>(plane.parts)) == 2);
+        syncMounts(plane);
+        CHECK(plane.parts[3].mountedOn == 2);
+        const glm::dvec3 was = plane.parts[3].position;
+        plane.parts[2].position.z += 1.0;
+        syncMounts(plane);
+        CHECK(plane.parts[3].position.z == Catch::Approx(was.z + 1.0));
+        CHECK(plane.parts[1].mountedOn == 0);
+    }
+    SECTION("an airfoil design takes only the wings") {
+        Project airfoil;
+        airfoil.parts.clear();
+        CHECK(pasteParts(airfoil, {body}) == 0);
+        REQUIRE(pasteParts(airfoil, plane.parts) == 1);
+        CHECK(airfoil.parts[0].kind == PartKind::Wing);
+        CHECK(airfoil.parts[0].mountedOn == -1);
+        CHECK(glm::length(airfoil.parts[0].position) < 1e-12);
+    }
+    SECTION("a part absurdly far away can still be pasted") {
+        plane.parts[1].position.x = 1e300;  // a step is lost to rounding
+        CHECK(pasteParts(plane, {plane.parts[1]}) == 1);
+        CHECK(pasteParts(plane, std::vector<Part>(plane.parts)) == 3);
+    }
+    SECTION("never more parts than a design can have") {
+        while (plane.parts.size() < kMaxParts) plane.parts.push_back(wing);
+        CHECK(pasteParts(plane, {wing}) == 0);
+        CHECK(plane.parts.size() == kMaxParts);
+    }
+}
+
+TEST_CASE("Nudging a part", "[project][paste]") {
+    Part wing;
+    wing.mirror = true;
+    wing.position = {1.0, 0.01, 0.0};
+    nudgePart(wing, {0.1, -0.05, 0.2});
+    CHECK(wing.position.x == Catch::Approx(1.1));
+    CHECK(wing.position.y == 0.0);  // a mirrored part stops at the centre line
+    CHECK(wing.position.z == Catch::Approx(0.2));
+    wing.mirror = false;
+    nudgePart(wing, {0.0, -0.05, 0.0});
+    CHECK(wing.position.y == Catch::Approx(-0.05));
 }

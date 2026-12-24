@@ -55,9 +55,6 @@ TEST_CASE("Numbers in plain words", "[summary]") {
     CHECK(aw::forceText(1.104) == "1.10 N");
     CHECK(aw::massText(17116.01) == "17,116 kg");
     CHECK(aw::massText(2.37) == "2.4 kg");
-    CHECK(std::string(aw::liftDragRating(21.0, false)) == "good");
-    CHECK(std::string(aw::liftDragRating(21.0, true)) == "very high");
-    CHECK(std::string(aw::liftDragRating(4.0, true)) == "low");
 }
 
 TEST_CASE("The sentence about the numbers right now", "[summary]") {
@@ -67,13 +64,11 @@ TEST_CASE("The sentence about the numbers right now", "[summary]") {
     model.prepare(p);
     const auto now = model.solve(model.conditions(p, r));
     const std::string s = aw::describeNow(p, now, nullptr);
-    CHECK(has(s, "of lift, enough to hold up"));
-    CHECK(has(s, "lift / drag"));
-    CHECK(has(s, "for a wing"));
+    CHECK(s.empty());  // a wing on its own: the numbers say it all
     // Tilted down hard: it pushes down, and says so.
     p.conditions.angleOfAttack = -8.0;
     const auto down = model.solve(model.conditions(p, aw::evaluate(p)));
-    CHECK(has(aw::describeNow(p, down, nullptr), "pushes down"));
+    CHECK(aw::describeNow(p, down, nullptr) == "Negative lift at this pitch.");
     // An empty design: nothing to say.
     CHECK(aw::describeNow(aw::makeDesign(-1), down, nullptr).empty());
 }
@@ -95,11 +90,10 @@ TEST_CASE("The sentence says first whether the plane can fly", "[summary]") {
     };
     const auto [low, fl] = at(70.0, 2.0);
     INFO(low);
-    CHECK(low.rfind("Not enough lift", 0) == 0);
-    CHECK(has(low, "set pitch to about"));
-    CHECK(at(70.0, 14.0).first.rfind("More lift than it needs", 0) == 0);
-    CHECK(at(70.0, fl.angleNeeded).first.rfind("Just the right lift", 0) == 0);  // its own advice works
-    CHECK(at(20.0, 5.0).first.rfind("Too slow to fly", 0) == 0);
+    CHECK(low.rfind("Lift is below the weight. Level flight is at ", 0) == 0);
+    CHECK(at(70.0, 14.0).first.rfind("Lift is above the weight", 0) == 0);
+    CHECK(at(70.0, fl.angleNeeded).first.rfind("Lift equals weight.", 0) == 0);  // its own advice works
+    CHECK(at(20.0, 5.0).first.rfind("Below the stall speed.", 0) == 0);
 }
 
 TEST_CASE("Typed numbers are read with or without a unit", "[summary]") {
@@ -195,23 +189,21 @@ TEST_CASE("The sentence after a test", "[summary]") {
     aw::Project p = aw::makeDesign(0);
     SECTION("angle sweep past the stall") {
         const aw::TunnelTest t = runTest(p, 0, -4.0, 24.0);
-        const std::string s = aw::describeTest(p, t);
-        CHECK(has(s, "stalls at"));
-        CHECK(has(s, "most efficient at"));
+        const std::string s = aw::describeCurve(p, t);
+        CHECK(has(s, "Stall is at "));
+        CHECK(has(s, "Best lift / drag is "));
     }
     SECTION("speed sweep") {
         const aw::TunnelTest t = runTest(p, 1, 10.0, 40.0);
-        const std::string s = aw::describeTest(p, t);
-        CHECK(has(s, "square of the speed"));
+        CHECK(has(aw::describeCurve(p, t), "Lift goes from "));
     }
     SECTION("altitude sweep") {
         const aw::TunnelTest t = runTest(p, 2, 0.0, 8000.0);
-        const std::string s = aw::describeTest(p, t);
-        CHECK(has(s, "air thins"));
+        CHECK(has(aw::describeCurve(p, t), "Lift goes from "));
     }
     SECTION("no test yet") {
         aw::TunnelTest none;
-        CHECK(aw::describeTest(p, none).empty());
+        CHECK(aw::describeCurve(p, none).empty());
     }
 }
 
@@ -219,9 +211,9 @@ TEST_CASE("A big airliner wing stalls in a test too", "[summary][regression]") {
     aw::Project p = aw::makeDesign(templateNamed("Airliner"));
     p.parts.push_back(aw::makeWingFor(p));
     const aw::TunnelTest t = runTest(p, 0, -4.0, 24.0);
-    const std::string s = aw::describeTest(p, t);
+    const std::string s = aw::describeCurve(p, t);
     INFO(s);
-    CHECK((has(s, "stalls at") || has(s, "starts to stall")));
+    CHECK((has(s, "Stall is at ") || has(s, "Stall starts at ")));
 }
 
 TEST_CASE("Flow lines go around the whole plane", "[flowlines]") {
@@ -306,7 +298,7 @@ TEST_CASE("Flow lines go around the whole plane", "[flowlines]") {
     CHECK(glm::dot(v, glm::dvec3(-std::sin(a), 0.0, std::cos(a))) < 0.0);
 }
 
-TEST_CASE("Test summaries say what stayed put and where lift meets the weight", "[summary]") {
+TEST_CASE("Test summaries say where lift meets the weight", "[summary]") {
     aw::Project p = aw::makeDesign(templateNamed("Light plane, high wing"));
     p.parts.push_back(aw::makeWingFor(p));
     REQUIRE(p.mass > 0.0);
@@ -314,15 +306,13 @@ TEST_CASE("Test summaries say what stayed put and where lift meets the weight", 
     p.conditions.angleOfAttack = 2.0;
     p.conditions.altitude = 0.0;
 
-    const std::string high = aw::describeTest(p, runTest(p, 2, 0.0, 12000.0));
+    const std::string high = aw::describeCurve(p, runTest(p, 2, 0.0, 12000.0));
     INFO(high);
-    CHECK(high.rfind("At 55 m/s and 2.0° pitch, ", 0) == 0);
-    CHECK(has(high, "up to about"));  // lift falls below the weight somewhere up there
+    CHECK(high.rfind("Lift matches the weight at ", 0) == 0);  // lift falls below the weight somewhere up there
 
-    const std::string fast = aw::describeTest(p, runTest(p, 1, 10.0, 80.0));
+    const std::string fast = aw::describeCurve(p, runTest(p, 1, 10.0, 80.0));
     INFO(fast);
-    CHECK(fast.rfind("At 2.0° pitch and sea level, ", 0) == 0);
-    CHECK(has(fast, "from about"));  // the speed where lift reaches the weight
+    CHECK(fast.rfind("Lift matches the weight at ", 0) == 0);  // the speed where lift reaches the weight
 }
 
 TEST_CASE("Flow lines know the air's speed: faster over the wing, slower at the nose", "[flowlines]") {
@@ -566,6 +556,136 @@ TEST_CASE("A saved wing takes the plane's wing's place, resized, with its engine
     }
 }
 
+TEST_CASE("Jets fit any wing put on a plane", "[mounts]") {
+    struct Shape { const char* name; double span, root, tip, sweep, dihedral, incidence, twist; aw::Naca4Params airfoil; };
+    const Shape shapes[] = {
+        {"tapered", 1.2, 0.22, 0.12, 2, 4, 2, -2, {0.03, 0.4, 0.10, true}},   {"rectangular", 1.2, 0.20, 0.20, 0, 2, 0, 0, {0.04, 0.4, 0.12, true}},
+        {"glider", 2.4, 0.20, 0.09, 1, 4, 0, -2, {0.03, 0.4, 0.10, true}},    {"swept", 1.0, 0.30, 0.12, 30, 0, 0, -3, {0.01, 0.4, 0.10, true}},
+        {"delta", 0.8, 0.70, 0.04, 55, 0, 0, 0, {0.0, 0.0, 0.08, true}},      {"stubby", 0.7, 0.28, 0.20, 0, 0, 0, 0, {0.02, 0.4, 0.15, true}},
+        {"very thick", 1.0, 0.25, 0.15, 10, 5, 0, 0, {0.06, 0.4, 0.35, true}}, {"swept forward", 1.0, 0.22, 0.12, -25, 3, 1, -1, {0.02, 0.4, 0.12, true}},
+        {"tilted up", 1.0, 0.22, 0.12, 15, 0, 10, 0, {0.02, 0.4, 0.12, true}}, {"drooping", 1.0, 0.22, 0.12, 20, -8, 0, 0, {0.02, 0.4, 0.12, true}},
+        {"wide tip", 1.0, 0.12, 0.25, 5, 2, 0, 0, {0.02, 0.4, 0.12, true}},
+    };
+    for (const char* plane : {"Airliner", "Wide-body airliner"}) {
+        for (const Shape& shape : shapes) {
+            for (const bool replaces : {false, true}) {
+                INFO(plane << ", " << shape.name << (replaces ? ", in place of its wing" : ", on the bare preset"));
+                aw::Project p = aw::makeDesign(templateNamed(plane));
+                if (replaces) p.parts.push_back(aw::makeWingFor(p));
+                aw::syncMounts(p);  // as the app does once the preset is open
+                aw::Part made;
+                made.airfoil = shape.airfoil;
+                made.wing.span = shape.span;
+                made.wing.rootChord = shape.root;
+                made.wing.tipChord = shape.tip;
+                made.wing.sweep = shape.sweep;
+                made.wing.dihedral = shape.dihedral;
+                made.wing.incidence = shape.incidence;
+                made.wing.twist = shape.twist;
+                aw::useAsMainWing(p, made, true);
+                const int w = wingIndex(p);
+                REQUIRE(w >= 0);
+                const aw::Part& wing = p.parts[static_cast<std::size_t>(w)];
+                const aw::Part& body = *p.firstBody();
+                const auto jet = std::find_if(p.parts.begin(), p.parts.end(), [](const aw::Part& q) { return q.isEngine(); });
+                REQUIRE(jet != p.parts.end());
+                CHECK(jet->mountedOn == w);
+                const double d = jet->engine.diameter, L = jet->engine.length;
+                // In the inner half of the wing, clear of the body.
+                CHECK(jet->mountShare > 0.15);
+                CHECK(jet->mountShare < 0.5);
+                CHECK(jet->position.y - 0.5 * d > 0.5 * body.body.width + 0.09 * d);
+                // Most of it ahead of the wing, but reaching under it.
+                const aw::SectionPose pose = aw::sectionPose(wing.wing, jet->mountShare, false, wing.position);
+                CHECK(jet->position.x + 0.55 * L < pose.leadingEdge.x);
+                CHECK(jet->position.x + L > pose.leadingEdge.x);
+                // Against the underside: no gap, and not through the top.
+                double least = 1e300, throughTop = -1e300;
+                const aw::BodyParams casing = aw::nacelleShape(jet->engine);
+                for (int i = 0; i <= 200; ++i) {
+                    const double x = i / 200.0;
+                    const auto point = [&](double side) {
+                        const double v = aw::naca4Camber(wing.airfoil, x) + side * aw::naca4Thickness(wing.airfoil, x);
+                        return pose.leadingEdge + pose.chord * (x * pose.chordDir + v * pose.upDir);
+                    };
+                    const glm::dvec3 under = point(-1.0), over = point(1.0);
+                    const auto casingTop = [&](double at) { return jet->position.z + 0.5 * d * aw::bodySection(casing, (at - jet->position.x) / L).size; };
+                    if (under.x <= jet->position.x + L) least = std::min(least, under.z - casingTop(under.x));
+                    if (x > 0.05 && over.x <= jet->position.x + L) throughTop = std::max(throughTop, casingTop(over.x) - over.z);
+                }
+                CHECK(least <= 1e-6);
+                CHECK(least > -0.12 * d);
+                CHECK(throughTop < 0.0);
+                // It stays put once the app goes over the design again, and when the file is opened afresh.
+                const glm::dvec3 at = jet->position;
+                aw::syncMounts(p);
+                CHECK(glm::length(jet->position - at) < 1e-9);
+                for (aw::Part& q : p.parts) q.mountedOn = -1, q.placedAt = glm::dvec3(1e300);
+                aw::syncMounts(p);
+                CHECK(jet->mountedOn == w);
+                CHECK(glm::length(jet->position - at) < 1e-9);
+            }
+        }
+    }
+}
+
+TEST_CASE("Jets that don't belong on the wing stay where they are", "[mounts]") {
+    for (const char* plane : {"Regional jet", "Business jet", "Jet trainer", "Cargo plane", "Turboprop airliner", "Twin light plane"}) {
+        INFO(plane);
+        aw::Project p = aw::makeDesign(templateNamed(plane));
+        p.parts.push_back(aw::makeWingFor(p));
+        aw::syncMounts(p);
+        const aw::Project before = p;
+        aw::fitJetsToWing(p, wingIndex(p));
+        aw::syncMounts(p);
+        for (std::size_t k = 0; k < p.parts.size(); ++k) {
+            if (p.parts[k].isEngine()) CHECK(glm::length(p.parts[k].position - before.parts[k].position) < 1e-9);
+        }
+    }
+}
+
+TEST_CASE("Where jets hang depends on their weight and the wing", "[mounts]") {
+    aw::Project p = planeWithWing("Airliner");
+    aw::syncMounts(p);
+    const int w = wingIndex(p);
+    aw::Part wing = p.parts[static_cast<std::size_t>(w)];
+    aw::Part jet = *std::find_if(p.parts.begin(), p.parts.end(), [](const aw::Part& q) { return q.isEngine(); });
+    const double normal = aw::jetShare(p, wing, jet);
+    CHECK(normal > 0.28);
+    CHECK(normal < 0.38);
+    aw::Part heavy = jet;
+    heavy.engine.thrust *= 3.0;
+    CHECK(aw::jetShare(p, wing, heavy) < normal);  // heavier: further in
+    aw::Part pointed = wing;
+    pointed.wing.tipChord = 0.1 * pointed.wing.rootChord;
+    CHECK(aw::jetShare(p, pointed, jet) < normal);  // its lift sits further in
+    wing.wing.span = 1.2;
+    CHECK(aw::jetShare(p, wing, jet) < 0.0);  // doesn't reach past the body
+
+    // Two pairs: side by side, not in each other.
+    p.parts.push_back(jet);
+    p.parts.back().position.y += 6.0;
+    aw::syncMounts(p);
+    aw::fitJetsToWing(p, w);
+    std::vector<double> ys;
+    for (const aw::Part& q : p.parts) {
+        if (q.isEngine()) ys.push_back(q.position.y);
+    }
+    REQUIRE(ys.size() == 2);
+    CHECK(std::abs(ys[1] - ys[0]) > 1.5 * jet.engine.diameter);
+
+    // Moved by hand, it stays where it was put.
+    aw::Project q = planeWithWing("Airliner");
+    aw::syncMounts(q);
+    for (aw::Part& part : q.parts) {
+        if (!part.isEngine()) continue;
+        part.position += glm::dvec3(0.3, 1.0, -0.2);
+        const glm::dvec3 put = part.position;
+        aw::syncMounts(q);
+        CHECK(glm::length(part.position - put) < 1e-9);
+    }
+}
+
 TEST_CASE("Along the body and up / down undo each other", "[mounts]") {
     const aw::Project p = aw::makeDesign(templateNamed("Airliner"));
     const aw::Part& body = *p.firstBody();
@@ -629,10 +749,10 @@ TEST_CASE("Speeds and heights in other units", "[summary][units]") {
     CHECK(u == aw::SpeedUnit::Knots);
 
     // The sentences use them too.
-    aw::Project p = aw::makeDesign(0);
-    const aw::TunnelTest speed = runTest(p, 1, 10.0, 40.0);
-    CHECK(has(aw::describeTest(p, speed, aviation), "78 kt"));
-    CHECK_FALSE(has(aw::describeTest(p, speed, aviation), "m/s"));
-    const aw::TunnelTest height = runTest(p, 2, 0.0, 3048.0);
-    CHECK(has(aw::describeTest(p, height, aviation), "10,000 ft"));
+    aw::Project p = aw::makeDesign(templateNamed("Light plane, high wing"));
+    p.parts.push_back(aw::makeWingFor(p));
+    p.conditions.angleOfAttack = 2.0;
+    const aw::TunnelTest speed = runTest(p, 1, 10.0, 80.0);
+    CHECK(has(aw::describeCurve(p, speed, aviation), " kt."));
+    CHECK_FALSE(has(aw::describeCurve(p, speed, aviation), "m/s"));
 }

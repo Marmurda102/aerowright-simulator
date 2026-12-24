@@ -16,6 +16,9 @@ $version = $Matches[1]
 if ($cmakeText -match 'AEROWRIGHT_VERSION_SUFFIX\s+"([^"]*)"') { $version += $Matches[1] }  # -rc1 and so on
 $documentation = Get-Content (Join-Path $root 'docs\documentation\style.typ') -Raw
 if (-not $documentation.Contains("app-version = `"$version`"")) { throw "The documentation is not for version $version (docs\documentation\style.typ)" }
+$release = $version -match '^[0-9.]+$'  # not a test version (-rc1)
+$pdf = Join-Path $root "$(if ($release) { 'website\downloads' } else { 'build' })\Aerowright-$version-documentation.pdf"
+if (-not (Test-Path $pdf)) { throw "The documentation is not built: run tools\make-documentation.py ($pdf)" }
 Write-Host "Packaging Aerowright $version"
 
 cmake --preset release
@@ -36,7 +39,7 @@ New-Item -ItemType Directory -Force $stage, $dist | Out-Null
 Copy-Item -ErrorAction Stop (Join-Path $build 'Aerowright.exe') $stage
 Copy-Item -ErrorAction Stop -Recurse (Join-Path $root 'shaders') (Join-Path $stage 'shaders')
 Copy-Item -ErrorAction Stop (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE.txt')
-Copy-Item -ErrorAction Stop (Join-Path $root 'website\aerowright-documentation.pdf') (Join-Path $stage 'Aerowright Documentation.pdf')
+Copy-Item -ErrorAction Stop $pdf (Join-Path $stage 'Aerowright Documentation.pdf')
 (Get-Content (Join-Path $root 'packaging\README.txt') -Raw).Replace('{VERSION}', $version) |
     Set-Content -Encoding utf8 (Join-Path $stage 'README.txt')
 
@@ -80,10 +83,16 @@ $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
 Set-Content -Encoding ascii -Path "$zip.sha256" -Value "$hash  Aerowright-$version-win64.zip"
 
 # A release (no -rc suffix) also goes on the website; older versions stay beside it.
-if ($version -match '^[0-9.]+$') {
+if ($release) {
     $downloads = Join-Path $root 'website\downloads'
     New-Item -ItemType Directory -Force $downloads | Out-Null
     Copy-Item -ErrorAction Stop -Force $zip $downloads
+    # The Download and Documentation pages show the newest release and list the older ones.
+    $python = Join-Path $root 'build\pyenv\Scripts\python.exe'
+    if (Test-Path $python) {
+        & $python (Join-Path $root 'tools\website_parts.py') | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'The website pages were not updated' }
+    }
 }
 
 $sizeMb = [math]::Round((Get-Item $zip).Length / 1MB, 2)

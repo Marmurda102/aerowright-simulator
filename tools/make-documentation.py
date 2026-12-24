@@ -1,4 +1,4 @@
-"""Builds the documentation, website/aerowright-documentation.pdf, from docs/documentation/documentation.typ.
+"""Builds the documentation, website/downloads/Aerowright-<version>-documentation.pdf, from docs/documentation/documentation.typ.
 
     python tools/make-documentation.py             typeset the PDF
     python tools/make-documentation.py --data      work out the presets table again (build aerowright_documentation_data first)
@@ -11,6 +11,7 @@ Needs: pip install typst pymupdf pillow. The text is set in Windows' Arial.
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -20,7 +21,9 @@ SOURCE = ROOT / "docs" / "documentation"
 FIGURES = SOURCE / "figures"
 SHOTS = ROOT / "build" / "documentation-shots"
 APP = ROOT / "build" / "release" / "Aerowright.exe"
-OUTPUT = ROOT / "website" / "aerowright-documentation.pdf"
+VERSION = re.search(r'app-version = "([^"]+)"', (SOURCE / "style.typ").read_text(encoding="utf-8"))[1]
+RELEASE = re.fullmatch(r"[0-9.]+", VERSION)  # a test version (-rc1) stays off the website
+OUTPUT = ROOT / ("website/downloads" if RELEASE else "build") / f"Aerowright-{VERSION}-documentation.pdf"
 
 PLANE = ["--template-wing", "11"]  # light plane, high wing, with its wing
 WING = ["--template", "0"]         # tapered wing

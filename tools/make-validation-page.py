@@ -244,7 +244,7 @@ html = f"""<!DOCTYPE html>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="page-top"><div class="bar"><a class="name" href="index.html"><img src="images/aerowright-dark.svg" alt="Aerowright" width="133" height="26"></a><nav><a href="download.html">Download</a><a href="aerowright-documentation.pdf">Documentation</a><a href="validation.html" aria-current="page">Validation</a><a href="about.html">About</a></nav></div></div>
+<div class="page-top"><div class="bar"><a class="name" href="index.html"><img src="images/aerowright-dark.svg" alt="Aerowright" width="133" height="26"></a><nav><a href="download.html">Download</a><a href="documentation.html">Documentation</a><a href="validation.html" aria-current="page">Validation</a><a href="about.html">About</a></nav></div></div>
 <main class="report">
 <h1>Validation</h1>
 <p>Percentages are the difference from the measured value.</p>
@@ -294,7 +294,7 @@ html = f"""<!DOCTYPE html>
 <li>Schäfer and Turek, <i>Benchmark computations of laminar flow around a cylinder</i> (1996). Sphere: Schiller and Naumann (1933). NACA 0012 at Reynolds number 1,000: <a href="https://arxiv.org/abs/2006.10487">arXiv 2006.10487</a>.</li>
 </ul>
 </main>
-<footer><div class="in"><nav><a href="index.html">Home</a><a href="download.html">Download</a><a href="aerowright-documentation.pdf">Documentation</a><a href="validation.html">Validation</a><a href="about.html">About</a></nav><p class="copyright"><span>©</span> 2026 Marsaad Khan</p></div></footer>
+<footer><div class="in"><nav><a href="index.html">Home</a><a href="download.html">Download</a><a href="documentation.html">Documentation</a><a href="validation.html">Validation</a><a href="about.html">About</a></nav><p class="copyright"><span>©</span> 2026 Marsaad Khan</p></div></footer>
 </body>
 </html>
 """

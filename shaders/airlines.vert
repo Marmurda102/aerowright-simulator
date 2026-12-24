@@ -3,6 +3,7 @@
 // the viewer, the same width in pixels however far away it is.
 layout(location = 0) in vec4 aFrom;  // place, and the time the air gets there
 layout(location = 1) in vec4 aTo;
+layout(location = 2) in vec2 aTint;  // the colour at each end, from -1 to 1
 
 uniform mat4 uMvp;
 uniform vec2 uHalfSize;  // half the picture's size [px]
@@ -11,27 +12,32 @@ uniform float uDistance; // from the viewer to the design
 
 noperspective out vec2 vAt;  // along and across the piece [px]
 flat out vec2 vTime;         // time at its start, and per pixel along it
+noperspective out float vTint;
 flat out float vNearness;    // 1 at the design's distance, less further away
 
 void main() {
     vec4 a = uMvp * vec4(aFrom.xyz, 1.0), b = uMvp * vec4(aTo.xyz, 1.0);
     float ta = aFrom.w, tb = aTo.w;
+    vec2 tint = aTint;
     const float kNear = 1e-4;
     if (a.w < kNear && b.w < kNear) {  // behind the viewer
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         vAt = vec2(0.0);
         vTime = vec2(0.0);
         vNearness = 0.0;
+        vTint = 0.0;
         return;
     }
     if (a.w < kNear) {
         float f = (kNear - a.w) / (b.w - a.w);
         a = mix(a, b, f);
         ta = mix(ta, tb, f);
+        tint.x = mix(tint.x, tint.y, f);
     } else if (b.w < kNear) {
         float f = (kNear - b.w) / (a.w - b.w);
         b = mix(b, a, f);
         tb = mix(tb, ta, f);
+        tint.y = mix(tint.y, tint.x, f);
     }
     vec2 pa = a.xy / a.w * uHalfSize, pb = b.xy / b.w * uHalfSize;
     float len = max(length(pb - pa), 1e-3);
@@ -46,4 +52,5 @@ void main() {
     gl_Position = vec4(p / uHalfSize * end.w, end.z, end.w);
     vAt = vec2(corner.x * len + overlap, corner.y * uReach);
     vTime = vec2(ta, (tb - ta) / len);
+    vTint = corner.x > 0.5 ? tint.y : tint.x;
 }

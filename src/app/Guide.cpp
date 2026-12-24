@@ -94,13 +94,13 @@ const std::vector<GuideEntry>& guideEntries() {
 
         // ---- Wind tunnel ----
         {"Wind tunnel", "Airspeed, Pitch, Altitude", "The one condition you're looking at right now: the picture and the numbers under it are for exactly this speed, pitch and height. The same values as Test conditions in Properties. Drag a slider, click its box to type a value, or turn the mouse wheel over it.", ""},
-        {"Wind tunnel", "Lines", "Shows the air lines.", ""},
+        {"Wind tunnel", "Lines", "Shows the air lines. In the Airframe section their colour is the air's speed (scale at the top left): pale at the speed of the wind, orange where it is faster, blue where it is slower.", ""},
         {"Wind tunnel", "Left side ... Back", "Airframe section: which side to see the plane from. Side views show the air over and under it; Nose and Back show the air swirling behind the wing tips.", ""},
         {"Wind tunnel", "3D", "Airframe section: the plane in 3D, with one sheet of air that parts at the wing. Left drag turns it, right drag moves it, the wheel zooms, F fits it.", ""},
         {"Wind tunnel", "Real speed / Live air", "Airfoil section: Real speed is the lift and drag engine at the real speed. Live air is a slow-motion particle simulation that shows swirls and the wake as they form.", ""},
         {"Wind tunnel", "Colours (pressure)", "The pressure on the plane (Airframe) or in the air around the wing (Airfoil), as in a CFD program, in pascals above or below the still air's pressure (scale at the top right). Red: the air presses hard, as where it runs into a nose. Green: normal. Blue: suction. In the Nose and Back views the colour is how fast the air swirls instead.",
          "Lift is the difference between the two sides: suction (blue) on top of the wing and more pressure underneath. More blue on top, more lift. A red nose is drag: a rounder, slimmer nose spreads it out."},
-        {"Wind tunnel", "White dots", "They ride with the air in slow motion: faster wind, faster dots. They bunch up where the air slows and spread out where it speeds up.", ""},
+        {"Wind tunnel", "Dots on the lines", "They ride with the air in slow motion: faster wind, faster dots. They bunch up where the air slows and spread out where it speeds up.", ""},
         {"Wind tunnel", "Lift", "The upward force from the air, in newtons.", ""},
         {"Wind tunnel", "Lift it can hold", "The mass this much lift could keep up against gravity (t = tonnes).", ""},
         {"Wind tunnel", "Drag", "The backward force from the air, in newtons: what the engines (or gravity, in a glide) must overcome.", ""},

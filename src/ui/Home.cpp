@@ -513,7 +513,6 @@ void startCard(AppContext& ctx, float width) {
     }
     const DesignKind kind = ctx.homeStartKind == 1 ? DesignKind::Airframe : DesignKind::Airfoil;
     ImGui::TextUnformatted(kind == DesignKind::Airframe ? "New airframe: start from" : "New wing: start from");
-    if (kind == DesignKind::Airframe) ImGui::TextDisabled("Airframes come without wings, except the flying wing. Add yours with Add part > Wing.");
     ImGui::Spacing();
     if (choiceRow("Nothing", kind == DesignKind::Airframe ? "An empty airframe." : "An empty design.", width, s)) {
         startNew(ctx, kind == DesignKind::Airframe ? -2 : -1);
@@ -710,11 +709,11 @@ void drawTutorial(AppContext& ctx) {
          "Colour is pressure: how hard the air pushes on the skin (scale at the top right, in pascals).\n"
          "- Green: the same as the still air around. Red: pressing hard, like at the tip of the nose. Blue: suction.\n"
          "- A wing lifts because its top is blue (sucked up) and its underside is pushed.\n"
-         "- The pale lines are paths the air takes; the dots ride along: faster wind, faster dots.\n"
+         "- The lines are paths the air takes. Orange: faster than the wind. Blue: slower. The dots ride along: faster wind, faster dots.\n"
          "In Nose and Back, colour is how fast the air swirls instead.",
          kNone},
         {kTunnelWindow, "tunnel.numbers", -1, "The numbers",
-         "For the situation the sliders set. The sentence sums them up and says whether they're good.\n"
+         "For the situation the sliders set.\n"
          "- Lift: upward force. Drag: backward force.\n"
          "- Lift / drag: how much lift you get for each bit of drag. 12-18 is good for a whole plane.\n"
          "- Stall: how much of the wing has lost its smooth air.\n"
@@ -778,7 +777,8 @@ void drawTutorial(AppContext& ctx) {
          kNone},
         {kAirframeWindow, "partButtons", -1, "Add, copy, delete",
          "- Add part: a wing, tail, fin, body or engine.\n"
-         "- Duplicate (Ctrl+D) copies the selected part. Delete removes it; Ctrl+Z brings it back.\n"
+         "- Ctrl+C copies the selected part and Ctrl+V pastes it, also into another design. Duplicate (Ctrl+D) does both.\n"
+         "- Delete removes it; Ctrl+Z brings it back.\n"
          "- Click the design's name at the top of the list, then Delete, to remove everything.\n"
          "- Save to My wings keeps a wing to use again. Test in Airfoil opens it on its own.\n"
          "- Add part > From My wings puts a saved wing in place of this plane's wing; the engines move onto it.",
@@ -831,7 +831,8 @@ void drawTutorial(AppContext& ctx) {
          "- Left drag turns the view, right drag pans, the wheel zooms, F fits.\n"
          "- The cube at the top right: click a side, edge or corner to look from there, or drag it to turn the view.\n"
          "- The small cube under it: ready-made views, zoom, wireframe, a section view that cuts the design open, and the grid.\n"
-         "- Ctrl+Z undoes anything.",
+         "- The arrow keys, Page Up and Page Down move the part a little; with Ctrl, further. Tab picks the next part.\n"
+         "- Ctrl+Z undoes anything. F1 lists all the keys.",
          kNone},
         {nullptr, nullptr, -1, "Tips: more lift, less drag",
          "- More lift: more speed, more pitch (below the stall), more wing area or more camber.\n"

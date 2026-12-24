@@ -72,6 +72,9 @@ void ModelPicture::setAirLines(const std::vector<AirPiece>& pieces) {
         glVertexAttribPointer(k, 4, GL_FLOAT, GL_FALSE, sizeof(AirPiece), reinterpret_cast<void*>(k * sizeof(glm::vec4)));
         glVertexAttribDivisor(k, 1);  // one strip per piece
     }
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(AirPiece), reinterpret_cast<void*>(2 * sizeof(glm::vec4)));
+    glVertexAttribDivisor(2, 1);
     glBindVertexArray(0);
 }
 

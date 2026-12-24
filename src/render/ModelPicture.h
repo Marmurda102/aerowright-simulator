@@ -35,6 +35,7 @@ public:
     // Dots ride along them: `spacing` apart in time, `phase` further on.
     struct AirPiece {
         glm::vec4 from{0.0f}, to{0.0f};  // place, and the time the air gets there
+        glm::vec2 tint{0.0f};            // colour at each end: -1 slower than the wind, 0 the same, 1 faster
     };
     void setAirLines(const std::vector<AirPiece>& pieces);
     struct AirDots {

@@ -10,9 +10,9 @@
 #let hang = 0.95in // how far headings, wide figures and tables reach left of the text
 
 #let doc-number = "AW-DOC-001"
-#let revision = "A"
-#let issued = "22 December 2026"
-#let app-version = "1.0.0"
+#let revision = "B"
+#let issued = "23 December 2026"
+#let app-version = "1.0.1"
 
 #let crops = json("figures/figures.json")
 

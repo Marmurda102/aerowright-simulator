@@ -324,6 +324,7 @@ bool readProjectJson(std::string_view text, Project& out, std::string& error) {
     for (Part& part : p.parts) part.wing.spanStations = std::clamp(part.wing.spanStations, kMinSpanStations, kMaxSpanStations);
     p.mass = std::isfinite(p.mass) ? std::clamp(p.mass, 0.0, 1.0e6) : 0.0;
     for (Part& part : p.parts) {
+        for (int i = 0; i < 3; ++i) part.position[i] = std::clamp(part.position[i], -1.0e4, 1.0e4);  // [m]
         if (part.isBody()) clampBody(part.body);
         if (part.isEngine()) clampEngine(part.engine);
     }

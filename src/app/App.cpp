@@ -205,8 +205,15 @@ int App::run() {
                 if (part.kind == PartKind::Wing) part.airfoil = *code;
             }
         }
+        for (std::size_t i = 0; options_.addWing && i < ctx_.project.parts.size(); ++i) {
+            if (ctx_.project.parts[i].kind != PartKind::Wing) continue;
+            fitJetsToWing(ctx_.project, static_cast<int>(i));
+            break;
+        }
         if (options_.angle < 1e8) ctx_.project.conditions.angleOfAttack = options_.angle;
         if (options_.tunnelCase >= 0) ctx_.project.tunnel.testCase = std::clamp(options_.tunnelCase, 0, 2);
+        ctx_.resetHistory();
+        if (options_.selectPart >= 0) ctx_.selectedPart = options_.selectPart;
         ctx_.projectChanged = true;
         ctx_.fitCameraRequested = true;
     }
@@ -397,7 +404,7 @@ void App::frame() {
 
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
-    if (automated() && !options_.mouse.empty()) {
+    if (automated() && !(options_.mouse.empty() && options_.keys.empty())) {
         // One click or drag every 14 frames: move there, press, move, let go.
         static int frame = 0;
         const int at = frame - 8, step = at / 14, part = at % 14;
@@ -416,6 +423,18 @@ void App::frame() {
         if (after == 2 && !options_.typed.empty()) io.AddInputCharactersUTF8(options_.typed.c_str());
         if (after == 6 && !options_.typed.empty()) io.AddKeyEvent(ImGuiKey_Enter, true);
         if (after == 8 && !options_.typed.empty()) io.AddKeyEvent(ImGuiKey_Enter, false);
+        // Keys: one every 12 frames, down for 3.
+        const int key = after - 16;
+        if (key >= 0 && key / 12 < static_cast<int>(options_.keys.size()) && (key % 12 == 0 || key % 12 == 3)) {
+            const std::string& name = options_.keys[static_cast<std::size_t>(key / 12)];
+            const bool down = key % 12 == 0;
+            if (name.find("Ctrl+") != std::string::npos) io.AddKeyEvent(ImGuiMod_Ctrl, down);
+            if (name.find("Shift+") != std::string::npos) io.AddKeyEvent(ImGuiMod_Shift, down);
+            const std::string last = name.substr(name.rfind('+') + 1);
+            for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_NamedKey_END; ++k) {
+                if (last == ImGui::GetKeyName(static_cast<ImGuiKey>(k))) io.AddKeyEvent(static_cast<ImGuiKey>(k), down);
+            }
+        }
     }
     ImGui::NewFrame();
     drawMainWindow();
@@ -433,6 +452,7 @@ void App::frame() {
 
 void App::drawMainWindow() {
     if (!ctx_.showHome) ui::handleShortcuts(ctx_);
+    ctx_.editorShown = ctx_.tunnelShown = ctx_.editorActive = false;  // the panels say so again below
     if (ctx_.tunnelRestart) {
         ctx_.tunnelRestart = false;
         ctx_.tunnel.reset();
@@ -505,7 +525,10 @@ void App::drawMainWindow() {
         // Newly arranged: once the tabs exist, these two in front.
         if (sinceArranged == 3) ImGui::SetWindowFocus(ui::kGraphsWindow);
         if (sinceArranged == 5) ImGui::SetWindowFocus(ui::kViewportWindow);
-        if (sinceArranged > 5 && !ctx_.focusPanel.empty() && ImGui::FindWindowByName(ctx_.focusPanel.c_str()) != nullptr) {
+        if (sinceArranged > 5 && ctx_.focusTests) {  // first, so the panel below ends up in front
+            ImGui::SetWindowFocus(ui::kGraphsWindow);
+            ctx_.focusTests = false;
+        } else if (sinceArranged > 5 && !ctx_.focusPanel.empty() && ImGui::FindWindowByName(ctx_.focusPanel.c_str()) != nullptr) {
             ImGui::SetWindowFocus(ctx_.focusPanel.c_str());
             ctx_.focusPanel.clear();
         }
@@ -514,7 +537,7 @@ void App::drawMainWindow() {
     }
     ui::drawDialogs(ctx_);
     // An edit is finished once nothing is being dragged or typed into.
-    if (ctx_.editPending && !ImGui::IsAnyItemActive() && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) ctx_.commitEdit();
+    if (ctx_.editPending && !ctx_.nudging && !ImGui::IsAnyItemActive() && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) ctx_.commitEdit();
 }
 
 }  // namespace aw

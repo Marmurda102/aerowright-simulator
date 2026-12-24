@@ -60,6 +60,7 @@ struct AppOptions {
     std::string naca;           // screenshots: give the wings this NACA code
     double angle = 1e9;         // screenshots: this angle of attack (1e9 = keep)
     int tunnelTest = -1;        // >= 0: open the wind tunnel and run a whole timed test (0 = angle, 1 = airspeed, 2 = altitude)
+    std::vector<std::string> keys;   // screenshots: press these after the clicks, such as "Ctrl+C"
     std::filesystem::path openFile;  // .awproj to open at start (also works with --screenshot)
 };
 
@@ -190,8 +191,14 @@ struct AppContext {
     bool exitRequested = false;
     bool showAbout = false;
     bool showGettingStarted = false;
+    bool showShortcuts = false;
     int selectedPart = 0;  // index in project.parts
     bool wholeSelected = false;  // the design's name is selected in the parts list: Delete removes everything
+    std::vector<Part> clipboard;  // copied parts; only in the app, and kept when another design is opened
+    bool nudging = false;         // an arrow key is moving a part: one undo step until it is let go
+    // Which of the two middle panels are on the screen, as of the last frame, and
+    // whether the mouse or the keyboard is in the editor. For the keys.
+    bool editorShown = false, tunnelShown = false, editorActive = false;
     // 3D editor: drag handles on the selected part.
     bool showHandles = true;
     int dragHandle = -1;      // the handle being dragged (-1 = none)
@@ -211,6 +218,7 @@ struct AppContext {
     std::unique_ptr<TunnelSession> tunnel;
     bool showTunnel = true;
     std::string focusPanel;            // bring this panel to the front once it's drawn
+    bool focusTests = false;           // ...and the Tests panel just before it
     bool tunnelLive = false;           // Live air (GPU particles) instead of the real-speed picture
     TunnelTest tunnelTest;             // the timed test
     double tunnelTestStart = 0.0;      // glfwGetTime() when it started

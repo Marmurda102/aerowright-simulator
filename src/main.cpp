@@ -127,6 +127,8 @@ int main(int argc, char** argv) {
             if (got == 2 || got == 4) options.mouse.push_back(m);
         } else if (a == "--type" && hasValue) {  // screenshots: type this after the clicks, then Enter
             options.typed = args[++i];
+        } else if (a == "--keys" && hasValue) {  // screenshots: "Ctrl+C", then the next; can be repeated
+            options.keys.push_back(args[++i]);
         } else if (a == "--wheel" && hasValue) {  // screenshots: turn the wheel after the clicks
             options.wheel = std::strtof(args[++i].c_str(), nullptr);
         } else if (a == "--tunnel-3d") {
