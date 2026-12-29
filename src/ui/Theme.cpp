@@ -18,10 +18,10 @@ ImVec4 rgb(int r, int g, int b, float a = 1.0f) { return {r / 255.0f, g / 255.0f
 void setSpacing(ImGuiStyle& s) {
     s.WindowRounding = 0.0f;
     s.ChildRounding = 0.0f;
-    s.FrameRounding = 2.0f;
-    s.PopupRounding = 2.0f;
-    s.ScrollbarRounding = 2.0f;
-    s.GrabRounding = 2.0f;
+    s.FrameRounding = 0.0f;
+    s.PopupRounding = 0.0f;
+    s.ScrollbarRounding = 0.0f;
+    s.GrabRounding = 0.0f;
     s.TabRounding = 0.0f;
     s.WindowBorderSize = 1.0f;
     s.FrameBorderSize = 1.0f;

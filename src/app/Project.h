@@ -31,6 +31,7 @@ inline constexpr int kMinAirfoilPoints = 21;
 inline constexpr int kMaxAirfoilPoints = 401;
 inline constexpr int kMinSpanStations = 4;
 inline constexpr int kMaxSpanStations = 200;
+inline constexpr double kMinMassScale = 0.01, kMaxMassScale = 100.0;
 inline constexpr std::size_t kMaxParts = 64;  // keeps meshes and solver sizes bounded (also for files from elsewhere)
 
 // Particle wind tunnel choices (saved so a project reopens the same test).
@@ -156,6 +157,8 @@ struct Project {
     TestConditions conditions;
     TunnelSettings tunnel;
     double mass = 0.0;  // the whole plane, loaded [kg]; 0 = not set (then there are no flight numbers)
+    bool massAuto = false;   // airframes: the mass follows the parts (see Mass.h); false = typed in
+    double massScale = 1.0;  // how heavily this plane is built and loaded, next to a typical one
 
     // The main wing: the first wing, else the first part that makes lift (a
     // tail or fin). A default wing (never drawn) when there is none.

@@ -13,6 +13,7 @@
 #include <implot.h>
 
 #include "app/Log.h"
+#include "app/Mass.h"
 #include "app/Screenshot.h"
 #include "app/Version.h"
 #include "platform/Paths.h"
@@ -362,6 +363,7 @@ void App::frame() {
     autosaveTick();
     if (ctx_.projectChanged) {
         syncMounts(ctx_.project);  // engines follow the wings they hang from
+        updateMass(ctx_.project);
         ctx_.results = evaluate(ctx_.project);
         if (ctx_.scene) ctx_.scene->setMesh(ctx_.results.wingMesh);
         ++ctx_.meshRevision;

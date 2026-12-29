@@ -7,6 +7,12 @@ const watcher = new IntersectionObserver((entries) => {
 }, { threshold: 0.18 });
 document.querySelectorAll(".fade, .from-left, .from-right, .grow").forEach((el) => watcher.observe(el));
 
+// The bar at the top stays on screen, and turns white once the page has moved under it.
+const bar = document.getElementById("bar");
+const moved = () => bar.classList.toggle("moved", scrollY > 10);
+addEventListener("scroll", moved, { passive: true });
+moved();
+
 // The pitch demonstration: pictures and numbers from the app (the Tapered wing preset at 20 m/s).
 const lift = [5.62, 14.46, 23.27, 32.18, 40.56, 48.50, 54.58, 60.58, 65.65, 68.87, 69.84];
 const drag = [0.619, 0.774, 1.10, 1.59, 2.21, 2.97, 3.85, 4.79, 5.79, 6.79, 7.73];

@@ -1,5 +1,7 @@
 #include "app/Project.h"
 
+#include "app/Mass.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -198,9 +200,9 @@ double jetShare(const Project& project, const Part& wing, const Part& engine, do
     const double taper = std::clamp(wing.wing.tipChord / std::max(wing.wing.rootChord, 1e-9), 0.0, 1.0);
     double share = 0.8 * (1.0 + 2.0 * taper) / (3.0 * (1.0 + taper));
     // A heavy engine bends the wing more on the ground and turns the plane more
-    // if it fails, so it goes further in. Jets weigh about 1/5.5 of their thrust.
+    // if it fails, so it goes further in.
     if (project.mass > 0.0) {
-        const double part = engine.engine.thrust / (5.5 * 9.80665) / (0.5 * project.mass);
+        const double part = engineMass(engine.engine) / (0.5 * project.mass);
         share *= std::clamp(1.0 - (part - 0.06), 0.8, 1.05);
     }
     if (beyond > 0.0) share = std::max(share, beyond + std::max(0.26, 1.6 * d / half));
@@ -254,6 +256,7 @@ void useAsMainWing(Project& project, Part wing, bool resize) {
 
 void fitJetsToWing(Project& project, int wingIndex) {
     if (wingIndex < 0 || wingIndex >= static_cast<int>(project.parts.size())) return;
+    updateMass(project);  // with this wing on
     const Part wing = project.parts[static_cast<std::size_t>(wingIndex)];
     const Part* body = project.firstBody();
     // Hung from this wing, or standing clear of the body with no wing to hold them.
@@ -771,6 +774,7 @@ Project makeDesign(int templateIndex) {
     if (templateIndex >= 0 && templateIndex < static_cast<int>(t.size())) {
         Project p = t[static_cast<std::size_t>(templateIndex)].make();
         p.kind = t[static_cast<std::size_t>(templateIndex)].kind;
+        if (p.kind == DesignKind::Airframe) setAutoMass(p, p.mass, true);
         // An airspeed test that suits the design: from about a third of its
         // speed to twice it (so an airliner isn't tested at 5-40 m/s).
         const double v = p.conditions.airspeed;
@@ -836,6 +840,7 @@ Project presetBlank(DesignKind kind) {
     p.name = kind == DesignKind::Airframe ? "New airframe" : "New wing";
     p.kind = kind;
     p.parts.clear();
+    p.massAuto = kind == DesignKind::Airframe;
     return p;
 }
 

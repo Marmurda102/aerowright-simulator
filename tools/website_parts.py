@@ -26,8 +26,8 @@ def footer():
         return "<ul>" + "".join(f'<li><a href="{to}">{name}</a></li>' for to, name in items) + "</ul>"
 
     return ('<footer><div class="in">'
-            '<a class="name" href="index.html"><img src="images/aerowright-dark.svg" alt="Aerowright" width="133" height="26"></a>'
-            '<p class="copyright"><span>©</span> 2026 <br>Marsaad Khan</p>'
+            '<a class="name" href="index.html"><img src="images/logo.svg" alt="Aerowright" width="207" height="38"></a>'
+            '<p class="copyright">© 2026 <br>Marsaad Khan</p>'
             f'<nav>{links(PAGES)}{links(LEGAL)}</nav></div></footer>')
 
 

@@ -10,6 +10,7 @@
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
 
+#include "app/Mass.h"
 #include "app/Aero.h"
 #include "app/Flight.h"
 #include "app/FlowLines.h"
@@ -75,7 +76,7 @@ TEST_CASE("The sentence about the numbers right now", "[summary]") {
 
 TEST_CASE("The sentence says first whether the plane can fly", "[summary]") {
     aw::Project p = aw::makeDesign(templateNamed("Turboprop airliner"));
-    p.parts.push_back(aw::makeWingFor(p));
+    p.parts.push_back(aw::makeWingFor(p)); aw::updateMass(p);
     REQUIRE(p.mass > 0.0);
     const auto at = [&](double speed, double pitch) {
         p.conditions.airspeed = speed;
@@ -114,6 +115,7 @@ TEST_CASE("The 3D sheet of air parts at the wing's front edge", "[flowlines]") {
         INFO(name);
         aw::Project p = aw::makeDesign(templateNamed(name));
         if (!p.hasLiftingPart() || p.main().kind != aw::PartKind::Wing) p.parts.push_back(aw::makeWingFor(p));
+        aw::updateMass(p);
         const double alpha = p.conditions.angleOfAttack = 6.0;
         aw::AeroModel model;
         model.prepare(p);
@@ -209,7 +211,7 @@ TEST_CASE("The sentence after a test", "[summary]") {
 
 TEST_CASE("A big airliner wing stalls in a test too", "[summary][regression]") {
     aw::Project p = aw::makeDesign(templateNamed("Airliner"));
-    p.parts.push_back(aw::makeWingFor(p));
+    p.parts.push_back(aw::makeWingFor(p)); aw::updateMass(p);
     const aw::TunnelTest t = runTest(p, 0, -4.0, 24.0);
     const std::string s = aw::describeCurve(p, t);
     INFO(s);
@@ -218,7 +220,7 @@ TEST_CASE("A big airliner wing stalls in a test too", "[summary][regression]") {
 
 TEST_CASE("Flow lines go around the whole plane", "[flowlines]") {
     aw::Project p = aw::makeDesign(templateNamed("Light plane, high wing"));
-    p.parts.push_back(aw::makeWingFor(p));
+    p.parts.push_back(aw::makeWingFor(p)); aw::updateMass(p);
     const aw::ProjectResults r = aw::evaluate(p);
     aw::AeroModel model;
     model.prepare(p);
@@ -300,7 +302,7 @@ TEST_CASE("Flow lines go around the whole plane", "[flowlines]") {
 
 TEST_CASE("Test summaries say where lift meets the weight", "[summary]") {
     aw::Project p = aw::makeDesign(templateNamed("Light plane, high wing"));
-    p.parts.push_back(aw::makeWingFor(p));
+    p.parts.push_back(aw::makeWingFor(p)); aw::updateMass(p);
     REQUIRE(p.mass > 0.0);
     p.conditions.airspeed = 55.0;
     p.conditions.angleOfAttack = 2.0;
@@ -317,7 +319,7 @@ TEST_CASE("Test summaries say where lift meets the weight", "[summary]") {
 
 TEST_CASE("Flow lines know the air's speed: faster over the wing, slower at the nose", "[flowlines]") {
     aw::Project p = aw::makeDesign(templateNamed("Light plane, high wing"));
-    p.parts.push_back(aw::makeWingFor(p));
+    p.parts.push_back(aw::makeWingFor(p)); aw::updateMass(p);
     aw::AeroModel model;
     model.prepare(p);
     const aw::aero::AeroResult r = model.solve(model.conditions(p, aw::evaluate(p)));
@@ -341,7 +343,7 @@ TEST_CASE("The swirls behind the wing sit at its tips and turn the right way", "
     // Straight, swept and raised wings: the picture's strongest swirl belongs at the tip.
     for (const char* name : {"Airliner", "Light plane, high wing", "Glider", "Turboprop airliner"}) {
         aw::Project p = aw::makeDesign(templateNamed(name));
-        p.parts.push_back(aw::makeWingFor(p));
+        p.parts.push_back(aw::makeWingFor(p)); aw::updateMass(p);
         p.conditions.angleOfAttack = 6.0;
         aw::AeroModel model;
         model.prepare(p);
@@ -381,7 +383,7 @@ TEST_CASE("Blending triangle values to points keeps an even colour even", "[pres
 
 TEST_CASE("Skin pressure: the nose takes the air's push, the wing's top is sucked", "[flowlines][pressure]") {
     aw::Project p = aw::makeDesign(templateNamed("Airliner"));
-    p.parts.push_back(aw::makeWingFor(p));
+    p.parts.push_back(aw::makeWingFor(p)); aw::updateMass(p);
     p.conditions.angleOfAttack = 4.0;
     const aw::ProjectResults res = aw::evaluate(p);
     aw::AeroModel model;
@@ -438,7 +440,7 @@ TEST_CASE("Skin pressure: the nose takes the air's push, the wing's top is sucke
 namespace {
 aw::Project planeWithWing(const char* name) {
     aw::Project p = aw::makeDesign(templateNamed(name));
-    p.parts.push_back(aw::makeWingFor(p));
+    p.parts.push_back(aw::makeWingFor(p)); aw::updateMass(p);
     return p;
 }
 int wingIndex(const aw::Project& p) {
@@ -454,6 +456,7 @@ TEST_CASE("Engines hang from their wing and follow it", "[mounts]") {
         for (int i = 0; i < static_cast<int>(aw::designTemplates().size()); ++i) {
             aw::Project p = aw::makeDesign(i);
             if (p.kind == aw::DesignKind::Airframe) p.parts.push_back(aw::makeWingFor(p));
+            aw::updateMass(p);
             const aw::Project before = p;
             aw::syncMounts(p);
             for (std::size_t k = 0; k < p.parts.size(); ++k) {
@@ -572,6 +575,7 @@ TEST_CASE("Jets fit any wing put on a plane", "[mounts]") {
                 INFO(plane << ", " << shape.name << (replaces ? ", in place of its wing" : ", on the bare preset"));
                 aw::Project p = aw::makeDesign(templateNamed(plane));
                 if (replaces) p.parts.push_back(aw::makeWingFor(p));
+                aw::updateMass(p);
                 aw::syncMounts(p);  // as the app does once the preset is open
                 aw::Part made;
                 made.airfoil = shape.airfoil;
@@ -633,7 +637,7 @@ TEST_CASE("Jets that don't belong on the wing stay where they are", "[mounts]") 
     for (const char* plane : {"Regional jet", "Business jet", "Jet trainer", "Cargo plane", "Turboprop airliner", "Twin light plane"}) {
         INFO(plane);
         aw::Project p = aw::makeDesign(templateNamed(plane));
-        p.parts.push_back(aw::makeWingFor(p));
+        p.parts.push_back(aw::makeWingFor(p)); aw::updateMass(p);
         aw::syncMounts(p);
         const aw::Project before = p;
         aw::fitJetsToWing(p, wingIndex(p));
@@ -750,9 +754,98 @@ TEST_CASE("Speeds and heights in other units", "[summary][units]") {
 
     // The sentences use them too.
     aw::Project p = aw::makeDesign(templateNamed("Light plane, high wing"));
-    p.parts.push_back(aw::makeWingFor(p));
+    p.parts.push_back(aw::makeWingFor(p)); aw::updateMass(p);
     p.conditions.angleOfAttack = 2.0;
     const aw::TunnelTest speed = runTest(p, 1, 10.0, 80.0);
     CHECK(has(aw::describeCurve(p, speed, aviation), " kt."));
     CHECK_FALSE(has(aw::describeCurve(p, speed, aviation), "m/s"));
+}
+
+TEST_CASE("The mass follows the parts and their size", "[mass]") {
+    SECTION("Every preset has its real mass with its own wing on, and less without it") {
+        for (std::size_t i = 0; i < aw::designTemplates().size(); ++i) {
+            const auto& t = aw::designTemplates()[i];
+            if (t.kind != aw::DesignKind::Airframe) continue;
+            INFO(t.name);
+            aw::Project p = aw::makeDesign(static_cast<int>(i));
+            REQUIRE(p.massAuto);
+            CHECK(p.massScale > 0.4);  // the estimate is near the real plane by itself
+            CHECK(p.massScale < 2.5);
+            const double finished = t.make().mass, bare = p.mass;
+            if (p.hasLiftingPart() && p.main().kind == aw::PartKind::Wing) {
+                CHECK(bare > 0.0);
+                continue;
+            }
+            CHECK(bare > 0.3 * finished);
+            p.parts.push_back(aw::makeWingFor(p));
+            aw::updateMass(p);
+            CHECK(std::abs(p.mass / finished - 1.0) < 1e-12);
+            CHECK(bare < 0.9 * finished);
+        }
+    }
+
+    aw::Project p = planeWithWing("Airliner");
+    REQUIRE(p.massAuto);
+    const double before = p.mass;
+
+    SECTION("Any part made bigger is heavier, smaller is lighter") {
+        for (std::size_t i = 0; i < p.parts.size(); ++i) {
+            for (int axis = 0; axis < 3; ++axis) {
+                INFO(p.parts[i].name << ", axis " << axis);
+                double last = 0.0;
+                for (double k : {0.5, 0.7, 0.9, 1.0, 1.1, 1.5, 2.0}) {
+                    aw::Project q = p;
+                    glm::dvec3 s(1.0);
+                    s[axis] = k;
+                    // The thickness of a real wing part stays within its limits, so thin ones stop changing.
+                    aw::scalePart(q.parts[i], s.x, s.y, s.z);
+                    aw::updateMass(q);
+                    CHECK(q.mass >= last - 1e-9 * before);
+                    last = q.mass;
+                }
+                CHECK(last > before);
+            }
+        }
+    }
+    SECTION("Twice the size is about eight times the mass, engines aside") {
+        double engines = 0.0;
+        for (const aw::Part& q : p.parts) {
+            if (q.isEngine()) engines += 2.0 * aw::engineMass(q.engine);
+        }
+        aw::scaleDesign(p, 2.0, 2.0, 2.0);
+        aw::updateMass(p);
+        CHECK(std::abs((p.mass - engines) / (before - engines) - 8.0) < 1e-6);
+    }
+    SECTION("Adding, copying and removing parts changes it by what they weigh") {
+        const aw::Part jets = *std::find_if(p.parts.begin(), p.parts.end(), [](const aw::Part& q) { return q.isEngine(); });
+        aw::pasteParts(p, {jets});
+        aw::updateMass(p);
+        CHECK(std::abs(p.mass - before - aw::partMass(jets, p.massScale)) < 1e-6);
+        p.parts.pop_back();
+        aw::updateMass(p);
+        CHECK(std::abs(p.mass - before) < 1e-6);
+        p.parts.clear();
+        aw::updateMass(p);
+        CHECK(p.mass == 0.0);
+    }
+    SECTION("A wing swapped in brings its own mass") {
+        aw::Part wing = p.main();
+        wing.wing.rootChord *= 1.5;
+        aw::useAsMainWing(p, wing, false);
+        CHECK(p.mass > before * 1.05);
+    }
+    SECTION("A typed mass stays, and turning Auto on again carries on from it") {
+        p.massAuto = false;
+        p.mass = 70000.0;
+        aw::scaleDesign(p, 1.2, 1.2, 1.2);
+        aw::updateMass(p);
+        CHECK(p.mass == 70000.0);
+        aw::setAutoMass(p, p.mass, false);
+        CHECK(std::abs(p.mass - 70000.0) < 1e-6);
+    }
+    SECTION("Airfoil designs have no mass") {
+        aw::Project wing = aw::makeDesign(templateNamed("Tapered wing"));
+        aw::updateMass(wing);
+        CHECK(wing.mass == 0.0);
+    }
 }

@@ -5,6 +5,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "app/Mass.h"
 #include "app/Aero.h"
 #include "app/Flight.h"
 #include "app/Project.h"
@@ -18,6 +19,7 @@ int main() {
         aw::Project p = aw::makeDesign(i);
         const bool planeWithoutWing = t.kind == aw::DesignKind::Airframe && !p.empty() && p.main().kind != aw::PartKind::Wing;
         if (planeWithoutWing) p.parts.push_back(aw::makeWingFor(p));
+        aw::updateMass(p);
         aw::syncMounts(p);
         const aw::ProjectResults r = aw::evaluate(p);
         aw::AeroModel model;

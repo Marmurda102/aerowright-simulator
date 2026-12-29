@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(Aerowright
-    VERSION 1.0.1
+    VERSION 1.0.2
     DESCRIPTION "Wind tunnel simulator for airfoils and airframes"
     LANGUAGES C CXX)
 
@@ -61,6 +61,7 @@ configure_file(src/app/Version.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/app/Ve
 add_library(aerowright_project STATIC
     src/platform/Paths.cpp
     src/app/Autosave.cpp
+    src/app/Mass.cpp
     src/app/Project.cpp
     src/app/Aero.cpp
     src/app/TunnelTest.cpp

@@ -4,7 +4,7 @@
 
 // ---------------------------------------------------------------- Title page
 #page(paper: "us-letter", margin: (x: 0.9in, top: 1in, bottom: 0.9in), numbering: none, {
-  image("../../website/images/aerowright-dark.svg", width: 3.9in)
+  image("../../website/images/logo.svg", width: 4.6in)
   v(2pt)
   text(size: 26pt, weight: "bold", fill: navy)[Documentation]
   v(-10pt)
@@ -34,7 +34,8 @@
     = Revision record
     #grid-table((0.8in, 1.3in, 1.3in, 1fr), ([Revision], [Date], [Software], [Description]),
       [A], [22 December 2026], [1.0.0], [First issue.],
-      [#revision], [#issued], [#app-version], [Wind lines coloured by air speed. New keys, with cut, copy and paste of parts. Jet engines are placed to suit the wing.])
+      [B], [23 December 2026], [1.0.1], [Wind lines coloured by air speed. New keys, with cut, copy and paste of parts. Jet engines are placed to suit the wing.],
+      [#revision], [#issued], [#app-version], [The mass of an airframe follows the size of its parts.])
 
     == Superseded issues
     This document describes version #app-version. Screens, limits and results may differ in other versions. The version in use is shown at the bottom left of the home screen and in the title bar.
@@ -262,6 +263,7 @@ Drag a panel by its tab or title bar to move it. Drag the border between two pan
   [Design name], [Selects the whole design. #ui[Delete all] or #key[Delete] then deletes every part. #key[Ctrl]+#key[Z] restores them.],
   [#ui[Length], #ui[Width], #ui[Height]], [Overall size of the design in metres, 0.005 to 200 m. Changing one stretches the whole design in that direction.],
   ui[Mass], [Mass of the loaded aircraft, 0 to 1,000,000 kg. Airframe section only. Required for flight performance. At 0 kg, performance is not displayed.],
+  ui[Auto], [The mass is calculated from the parts and changes with their size. Entering a mass turns it off. See @sec-mass.],
   ui[Add part], [Adds a part. See @sec-parts.],
   ui[Duplicate], [Copies the selected part.],
   ui[Delete], [Deletes the selected part. #key[Ctrl]+#key[Z] restores it.],
@@ -425,7 +427,7 @@ These are the same values as the sliders in the wind tunnel.
 
 == Handles <sec-handles>
 #idx("handles", "editing in 3D")
-Drag a handle to change the selected part. The new value is displayed beside the pointer.
+Drag a handle to change the selected part. The new value is displayed beside the pointer, with the mass of the aircraft and its change when #ui[Auto] is on.
 
 #fig(shot("handles", width: 100%, marks: (
   (825, 666, "1", 767, 734), (523, 414, "2", 572, 469), (955, 600, "3", 1017, 559), (575, 397, "3", 637, 439), (472, 433, "4", 412, 479), (492, 357, "5", 432, 319), (609, 384, "6", 672, 344), (796, 571, "7", 837, 519),
@@ -840,6 +842,22 @@ $S$ is the area of the main wing, $C_(D i)$ the induced drag coefficient and $C_
 == Bodies and engines
 The drag of a body or engine casing is turbulent or laminar skin friction on its surface, multiplied by a form factor for its slenderness, plus the drag of a blunt tail end. When the body is at an angle to the air, a crossflow force is added to lift and drag. Bodies do not change the airflow over the wing in the calculation of forces.
 
+== Mass <sec-mass>
+#idx("mass, calculation", "Auto (mass)")
+With #ui[Auto] on, the mass of an airframe is the sum of its parts, ready to fly with fuel and load. It is an estimate.
+
+#grid-table((1.5in, 1fr), ([Part], [Mass]), caption: [Mass of each part],
+  [Body], [$85 f V$, with $V$ the volume in m³],
+  [Wing], [$8 f S^1.5 (0.5 + 0.5 t slash 0.12)$, with $S$ the area in m² and $t$ the thickness as a share of the chord],
+  [Tail, fin], [Half of a wing of the same size],
+  [Jet engine], [Static thrust divided by 5.5 $g$, plus $50 f V$ for the casing],
+  [Propeller engine], [1 kg per kW up to 150 kW, and less per kW above that, plus $50 f V$ for the casing],
+)
+
+The factor $f$ matches the sum to the known mass of the design. For a template it is set so that the aircraft has its listed mass (@sec-templates) with its own wing fitted. Without a wing, the aircraft is lighter. For a design made from nothing, $f = 1$. When #ui[Auto] is turned on after a mass was entered, $f$ is set from that mass.
+
+Designs saved before version 1.0.2 open with #ui[Auto] off and keep their mass.
+
 == Flight performance <sec-performance>
 #idx("performance", "drag polar")
 The drag of the design is reduced to a polar,
@@ -904,7 +922,7 @@ The stall model was calibrated with data for the NACA 0012, 2412, 2415 and 4412 
   [Controls and stability], [Control surfaces, trim and stability are not calculated. The pitching moment is given for reference.],
   [Propeller wash], [The effect of the propeller on the wing is not included.],
   [Sideslip], [The air always comes from straight ahead.],
-  [Structure], [Strength, stiffness and weight are not calculated.],
+  [Structure], [Strength and stiffness are not calculated. The mass is an estimate.],
   [Complete aircraft], [Results have not been compared with measurements.],
 )
 

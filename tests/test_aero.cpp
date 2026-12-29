@@ -271,6 +271,7 @@ TEST_CASE("Mirror halves load the same, and a fin adds drag but no lift", "[aero
 
 #include <glm/common.hpp>
 
+#include "app/Mass.h"
 #include "app/SectionPicture.h"
 #include "app/TunnelTest.h"
 #include "app/Flight.h"
@@ -561,7 +562,7 @@ TEST_CASE("Airframe templates take a wing and fly", "[body][templates]") {
         CHECK(back.firstBody()->body.length == Approx(body->body.length));
         CHECK(back.firstBody()->body.tailUp == Approx(body->body.tailUp));
         // Add the suggested wing: it sits on the body and the plane makes lift with a sensible L/D.
-        p.parts.push_back(aw::makeWingFor(p));
+        p.parts.push_back(aw::makeWingFor(p)); aw::updateMass(p);
         body = p.firstBody();  // adding a part can move the others in memory
         const aw::Part& wing = p.parts.back();
         CHECK(wing.position.x > body->position.x);
@@ -627,7 +628,7 @@ int templateNamed(const char* name) {
 // A body template with its suggested wing, and its flight numbers at the template's speed.
 aw::FlightNumbers flyTemplate(const char* name, aw::Project* out = nullptr) {
     aw::Project p = aw::makeDesign(templateNamed(name));
-    p.parts.push_back(aw::makeWingFor(p));
+    p.parts.push_back(aw::makeWingFor(p)); aw::updateMass(p);
     const aw::ProjectResults r = aw::evaluate(p);
     aw::AeroModel model;
     model.prepare(p);
@@ -666,7 +667,23 @@ TEST_CASE("Propeller and jet thrust", "[engine]") {
     aw::Project back;
     std::string error;
     REQUIRE(aw::projectFromJson(aw::projectToJson(p), back, error));
-    CHECK(back.mass == Approx(65000.0));
+    CHECK(back.mass == p.mass);  // exactly, and it still follows the parts
+    CHECK(back.massAuto);
+    aw::updateMass(back);
+    CHECK(back.mass == p.mass);
+    // Files from before 1.0.2 say nothing about it: they keep the mass they have.
+    std::string old = aw::projectToJson(p);
+    for (const char* key : {"\"massAuto\"", "\"massScale\""}) {
+        const std::size_t at = old.find(key);
+        REQUIRE(at != std::string::npos);
+        old.replace(at + 1, 4, "none");
+    }
+    aw::Project before;
+    REQUIRE(aw::projectFromJson(old, before, error));
+    CHECK_FALSE(before.massAuto);
+    before.parts.pop_back();
+    aw::updateMass(before);
+    CHECK(before.mass == p.mass);
     CHECK(aw::totalThrust(back, 50.0, 1.0) == Approx(aw::totalThrust(p, 50.0, 1.0)));
 }
 
@@ -799,6 +816,7 @@ void checkGolden(std::size_t first) {
         const aw::DesignTemplate& t = aw::designTemplates()[i];
         aw::Project p = aw::makeDesign(static_cast<int>(i));
         if (p.firstBody()) p.parts.push_back(aw::makeWingFor(p));
+        aw::updateMass(p);
         aw::AeroModel model;
         model.prepare(p);
         const auto flow = model.conditions(p, aw::evaluate(p));

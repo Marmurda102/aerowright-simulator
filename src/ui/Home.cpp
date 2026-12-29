@@ -347,9 +347,8 @@ struct DarkCardColours {
     DarkCardColours& operator=(const DarkCardColours&) = delete;
 };
 
-// A plain menu button: dark glass, square-ish corners.
+// A plain menu button: dark glass.
 bool menuButton(const char* label, const char* help, float width, float s) {
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f * s);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.5f, 0.5f));
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.06f, 0.09f, 0.14f, 0.62f));
@@ -359,7 +358,7 @@ bool menuButton(const char* label, const char* help, float width, float s) {
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
     const bool pressed = ImGui::Button(label, ImVec2(width, 34.0f * s));
     ImGui::PopStyleColor(5);
-    ImGui::PopStyleVar(3);
+    ImGui::PopStyleVar(2);
     if (help && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", help);
     return pressed;
 }
@@ -372,8 +371,8 @@ bool choiceRow(const char* name, const char* about, float width, float s) {
     const bool pressed = ImGui::InvisibleButton("##row", ImVec2(width, h));
     const bool hot = ImGui::IsItemHovered();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + h), hot ? rgba(0.16f, 0.26f, 0.42f, 0.92f) : rgba(0.06f, 0.09f, 0.14f, 0.55f), 3.0f * s);
-    dl->AddRect(pos, ImVec2(pos.x + width, pos.y + h), rgba(1.0f, 1.0f, 1.0f, hot ? 0.40f : 0.16f), 3.0f * s);
+    dl->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + h), hot ? rgba(0.16f, 0.26f, 0.42f, 0.92f) : rgba(0.06f, 0.09f, 0.14f, 0.55f));
+    dl->AddRect(pos, ImVec2(pos.x + width, pos.y + h), rgba(1.0f, 1.0f, 1.0f, hot ? 0.40f : 0.16f));
     dl->PushClipRect(pos, ImVec2(pos.x + width - 6.0f * s, pos.y + h), true);  // long text stays in its box
     dl->AddText(ImVec2(pos.x + 12.0f * s, pos.y + 3.0f * s), rgba(1.0f, 1.0f, 1.0f), name);
     dl->AddText(ImVec2(pos.x + 12.0f * s, pos.y + 3.0f * s + ImGui::GetTextLineHeight()), rgba(0.80f, 0.86f, 0.95f, 0.85f), about);
@@ -609,7 +608,6 @@ void drawHome(AppContext& ctx) {
     const float menuTop = lo.y + (card ? 0.20f : 0.56f) * h;
     ImGui::SetNextWindowPos(ImVec2(cx, menuTop), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
     ImGui::SetNextWindowSizeConstraints(ImVec2(menuW, 0.0f), ImVec2(menuW, hi.y - menuTop - 30.0f * s));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f * s);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16.0f * s, 14.0f * s));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f * s, 7.0f * s));
     {
@@ -653,7 +651,7 @@ void drawHome(AppContext& ctx) {
         ImGui::End();
         ImGui::PopStyleColor();
     }
-    ImGui::PopStyleVar(3);
+    ImGui::PopStyleVar(2);
 
     char version[64];
     std::snprintf(version, sizeof(version), "Version %s", AEROWRIGHT_VERSION);
@@ -772,8 +770,8 @@ void drawTutorial(AppContext& ctx) {
          kNone},
         {kAirframeWindow, "size", -1, "Size and mass",
          "- Length, Width, Height: the whole design's size. Drag one to stretch everything that way: more Width makes longer wings.\n"
-         "- Mass: the whole plane ready to fly, with fuel and load. It doesn't change lift or drag, but it sets how much lift is "
-         "needed: heavier means a higher stall speed and a slower climb.",
+         "- Mass: the whole plane ready to fly, with fuel and load. On Auto it follows the size of the parts.\n"
+         "- More mass needs more lift: a higher stall speed and a slower climb.",
          kNone},
         {kAirframeWindow, "partButtons", -1, "Add, copy, delete",
          "- Add part: a wing, tail, fin, body or engine.\n"
@@ -920,7 +918,7 @@ void drawTutorial(AppContext& ctx) {
         fg->AddRectFilled(ImVec2(vlo.x, r.Max.y), vhi, dim);
         fg->AddRectFilled(ImVec2(vlo.x, r.Min.y), ImVec2(r.Min.x, r.Max.y), dim);
         fg->AddRectFilled(ImVec2(r.Max.x, r.Min.y), ImVec2(vhi.x, r.Max.y), dim);
-        fg->AddRect(r.Min, r.Max, IM_COL32(90, 170, 255, 255), 4.0f * s, 0, 3.0f * s);
+        fg->AddRect(r.Min, r.Max, IM_COL32(90, 170, 255, 255), 0.0f, 0, 3.0f * s);
         const float y = std::clamp(r.Min.y, vlo.y + 40.0f * s, vhi.y - cardH - gap);
         if (vhi.x - r.Max.x >= cardW + 2.0f * gap) {
             cardPos = ImVec2(r.Max.x + gap, y);
@@ -943,7 +941,6 @@ void drawTutorial(AppContext& ctx) {
 
     ImGui::SetNextWindowPos(cardPos, ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(cardW, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.0f * s);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f * s, 14.0f * s));
     ImGui::Begin("##tutorial", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
@@ -1007,7 +1004,7 @@ void drawTutorial(AppContext& ctx) {
         if (step < kTutorialSteps - 1 && ImGui::Button("Skip")) finish = true;
     }
     ImGui::End();
-    ImGui::PopStyleVar(2);
+    ImGui::PopStyleVar();
     if (finish) {
         ctx.tutorialStep = -1;
         ctx.tutorialTarget.clear();

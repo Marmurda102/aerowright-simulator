@@ -25,7 +25,7 @@ cmake --preset release
 if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed' }
 cmake --build --preset release
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
-ctest --preset release
+ctest --preset release -j 6
 if ($LASTEXITCODE -ne 0) { throw 'Tests failed: not packaging' }
 
 $build = Join-Path $root 'build\release'

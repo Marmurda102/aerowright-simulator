@@ -64,18 +64,20 @@ def minus(text):
 # ---------------------------------------------------------------- graphs
 
 def add_typeface():
-    """The website's typeface, Bahnschrift, in the two weights the graphs need (matplotlib cannot vary a font's weight)."""
+    """The website's typeface in the two weights the graphs need (matplotlib cannot vary a font's weight)."""
     for weight in (400, 700):
-        font = instancer.instantiateVariableFont(TTFont("C:/Windows/Fonts/bahnschrift.ttf"), {"wght": weight, "wdth": 100})
+        font = instancer.instantiateVariableFont(TTFont(SITE / "fonts/source-sans-3.woff2"), {"wght": weight})
+        font.flavor = None
         font["OS/2"].usWeightClass = weight
         file = pathlib.Path(tempfile.gettempdir()) / f"aerowright-graphs-{weight}.ttf"
         font.save(file)
         font_manager.fontManager.addfont(file)
     ours = [f for f in font_manager.fontManager.ttflist if "aerowright-graphs" in f.fname]
-    font_manager.fontManager.ttflist = [f for f in font_manager.fontManager.ttflist if f.name != "Bahnschrift"] + ours
+    font_manager.fontManager.ttflist = [f for f in font_manager.fontManager.ttflist if f not in ours] + ours
+    return ours[0].name
 
 
-add_typeface()
+TYPEFACE = add_typeface()
 plt.rcParams.update({
     "font.size": 11, "axes.titlesize": 12.5, "axes.titleweight": "bold", "axes.linewidth": 0.9,
     "xtick.direction": "in", "xtick.major.pad": 7, "ytick.major.pad": 6, "ytick.direction": "in", "xtick.top": True, "ytick.right": True, "xtick.minor.visible": True,
@@ -86,8 +88,8 @@ BLUE = "#1f5fae"
 
 
 def graph(name, title, xlabel, ylabel, xlim, ylim, line=None, dots=None, measured="Measured", ours="Aerowright", place="best", extra=None):
-    # The website has its own typeface, with Arial for the minus sign it lacks; the documentation keeps Arial.
-    targets = [(["Bahnschrift", "Arial"], GRAPHS)] + ([(["Arial"], DOCUMENT)] if name in IN_DOCUMENT else [])
+    # The website has its own typeface; the documentation keeps Arial.
+    targets = [([TYPEFACE, "Arial"], GRAPHS)] + ([(["Arial"], DOCUMENT)] if name in IN_DOCUMENT else [])
     for typeface, folder in targets:
         plt.rcParams["font.family"] = typeface
         fig, ax = plt.subplots(figsize=(7, 4.6), dpi=200)
@@ -239,12 +241,13 @@ html = f"""<!DOCTYPE html>
 <meta property="og:url" content="https://aerowright.dev/validation">
 <meta property="og:image" content="https://aerowright.dev/images/preview.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="images/icon.svg?v=3" type="image/svg+xml">
-<link rel="apple-touch-icon" href="images/icon.png?v=3">
+<link rel="icon" href="images/icon-small.svg?v=4" type="image/svg+xml">
+<link rel="apple-touch-icon" href="images/icon.png?v=5">
+<link rel="preload" href="fonts/source-sans-3.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="page-top"><div class="bar"><a class="name" href="index.html"><img src="images/aerowright-dark.svg" alt="Aerowright" width="133" height="26"></a><nav><a href="download.html">Download</a><a href="documentation.html">Documentation</a><a href="validation.html" aria-current="page">Validation</a><a href="about.html">About</a></nav></div></div>
+<div class="page-top"><div class="bar"><a class="name" href="index.html"><picture><source media="(max-width: 560px)" srcset="images/icon.svg" width="38" height="38"><img src="images/logo.svg" alt="Aerowright" width="207" height="38"></picture></a><nav><a href="download.html">Download</a><a href="documentation.html">Documentation</a><a href="validation.html" aria-current="page">Validation</a><a href="about.html">About</a></nav></div></div>
 <main class="report">
 <h1>Validation</h1>
 <p>Percentages are the difference from the measured value.</p>
@@ -294,7 +297,7 @@ html = f"""<!DOCTYPE html>
 <li>Schäfer and Turek, <i>Benchmark computations of laminar flow around a cylinder</i> (1996). Sphere: Schiller and Naumann (1933). NACA 0012 at Reynolds number 1,000: <a href="https://arxiv.org/abs/2006.10487">arXiv 2006.10487</a>.</li>
 </ul>
 </main>
-<footer><div class="in"><nav><a href="index.html">Home</a><a href="download.html">Download</a><a href="documentation.html">Documentation</a><a href="validation.html">Validation</a><a href="about.html">About</a></nav><p class="copyright"><span>©</span> 2026 Marsaad Khan</p></div></footer>
+<footer><div class="in"><nav><a href="index.html">Home</a><a href="download.html">Download</a><a href="documentation.html">Documentation</a><a href="validation.html">Validation</a><a href="about.html">About</a></nav><p class="copyright">© 2026 Marsaad Khan</p></div></footer>
 </body>
 </html>
 """

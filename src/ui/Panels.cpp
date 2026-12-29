@@ -12,6 +12,7 @@
 #include <future>
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -22,6 +23,7 @@
 #include "app/App.h"
 #include "app/FlowLines.h"
 #include "app/Guide.h"
+#include "app/Mass.h"
 #include "app/Summary.h"
 #include "platform/FileDialog.h"
 #include "app/WingLibrary.h"
@@ -161,16 +163,38 @@ void propertyRow(const char* label, const char* help) {
     ImGui::SetNextItemWidth(-FLT_MIN);
 }
 
+// The plane's mass and how much a drag has changed it, beside the mouse.
+bool gMassFollows = false;     // the mass goes with the size of the parts
+double gMass = 0.0, gMassBefore = 0.0;  // now, and before the drag [kg]
+
+void followMass(const Project& project) {
+    gMassFollows = project.kind == DesignKind::Airframe && project.massAuto && project.mass > 0.0;
+    gMass = project.mass;
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) gMassBefore = gMass;
+}
+
+std::string massLine() {
+    std::string line = "Mass " + massText(gMass);
+    const double by = std::abs(gMass - gMassBefore);
+    std::string change = gMass >= 100.0 && by < 100.0 ? format("%.0f kg", by) : massText(by);  // whole kilograms, like the mass
+    change.resize(change.size() - 3);  // without its " kg"
+    if (change.find_first_of("123456789") != std::string::npos) line += (gMass > gMassBefore ? " (+" : " (-") + change + ")";
+    return line;
+}
+
 // While a slider or number is being dragged, its value floats right beside the mouse.
-void valueAtCursor(const char* text) {
+void valueAtCursor(const char* value) {
     if (!ImGui::IsItemActive() || !ImGui::IsMouseDown(ImGuiMouseButton_Left)) return;
+    std::string shown = value;
+    if (gMassFollows && gMass != gMassBefore) shown += "\n" + massLine();
+    const char* text = shown.c_str();
     const ImVec2 m = ImGui::GetIO().MousePos;
     const float s = ImGui::GetFontSize() / 16.0f;
     const ImVec2 size = ImGui::CalcTextSize(text);
     const ImVec2 p(m.x + 16.0f * s, m.y - size.y - 10.0f * s);
     ImDrawList* fg = ImGui::GetForegroundDrawList();
-    fg->AddRectFilled(ImVec2(p.x - 6.0f * s, p.y - 3.0f * s), ImVec2(p.x + size.x + 6.0f * s, p.y + size.y + 3.0f * s), IM_COL32(15, 18, 24, 235), 3.0f * s);
-    fg->AddRect(ImVec2(p.x - 6.0f * s, p.y - 3.0f * s), ImVec2(p.x + size.x + 6.0f * s, p.y + size.y + 3.0f * s), IM_COL32(110, 160, 255, 200), 3.0f * s);
+    fg->AddRectFilled(ImVec2(p.x - 6.0f * s, p.y - 3.0f * s), ImVec2(p.x + size.x + 6.0f * s, p.y + size.y + 3.0f * s), IM_COL32(15, 18, 24, 235));
+    fg->AddRect(ImVec2(p.x - 6.0f * s, p.y - 3.0f * s), ImVec2(p.x + size.x + 6.0f * s, p.y + size.y + 3.0f * s), IM_COL32(110, 160, 255, 200));
     fg->AddText(p, IM_COL32(255, 255, 255, 255), text);
 }
 
@@ -496,6 +520,8 @@ void deleteAll(AppContext& ctx) {
     if (ctx.project.parts.empty()) return;
     ctx.project.parts.clear();
     ctx.project.mass = 0.0;
+    ctx.project.massAuto = ctx.project.kind == DesignKind::Airframe;  // as in a new, empty design
+    ctx.project.massScale = 1.0;
     ctx.selectedPart = 0;
     ctx.wholeSelected = false;
     ctx.markEdited();
@@ -739,6 +765,7 @@ void runLiveAir(AppContext& ctx) {
 // ---------------------------------------------------------------------------
 
 void drawMenuBar(AppContext& ctx) {
+    followMass(ctx.project);
     if (!ImGui::BeginMainMenuBar()) return;
     if (ImGui::BeginMenu("File")) {
         if (ImGui::MenuItem("New design...", "Ctrl+N")) {
@@ -1061,17 +1088,31 @@ void drawAirframePanel(AppContext& ctx) {
         ImGui::Spacing();
     }
     if (ctx.project.kind == DesignKind::Airframe) {
-        ImGui::SetNextItemWidth(-FLT_MIN);
-        double kg = ctx.project.mass;
+        Project& p = ctx.project;
+        const float autoWidth = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize("Auto").x;
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - autoWidth - ImGui::GetStyle().ItemSpacing.x);
+        double kg = p.mass;
         const double lo = 0.0, hi = 1.0e6;
         if (ImGui::DragScalar("##mass", ImGuiDataType_Double, &kg, static_cast<float>(std::max(0.01, 0.003 * kg)), &lo, &hi,
                               kg <= 0.0 ? "Mass: not set" : kg >= 100.0 ? "Mass %.0f kg" : "Mass %.1f kg", ImGuiSliderFlags_AlwaysClamp)) {
-            ctx.project.mass = kg;
+            p.mass = kg;
+            p.massAuto = false;
             ctx.markEdited();
         }
         valueAtCursor(kg >= 100.0 ? "Mass %.0f kg" : "Mass %.1f kg", kg);
         tooltip("The whole plane, ready to fly (with fuel and load). Needed to work out whether it can fly,\n"
                 "its stall speed, top speed and climb. A light plane is about 1,000 kg; an airliner 60,000 kg.");
+        ImGui::SameLine();
+        if (bool follows = p.massAuto; ImGui::Checkbox("Auto", &follows)) {
+            if (!follows) {
+                p.massAuto = false;
+            } else {  // carry on from the mass it has
+                p.massAuto = true;
+                if (std::abs(partsMass(p) - p.mass) > 1e-6 * p.mass) setAutoMass(p, p.mass, false);
+            }
+            ctx.markEdited();
+        }
+        tooltip("The mass changes with the parts and their size (an estimate).\nTyping a mass turns this off.");
         ImGui::Spacing();
     }
     markEnd(ctx, "size", sizeStart);
@@ -1586,8 +1627,8 @@ void drawViewportPanel(AppContext& ctx) {
                 if (proj(t.point(1.0, 0.0), te)) draw->AddLine(te, q, info.colour, 1.5f * s);
             }
             if (k == kHandleMove) {
-                draw->AddRectFilled(ImVec2(q.x - r, q.y - r), ImVec2(q.x + r, q.y + r), info.colour, 2.0f * s);
-                draw->AddRect(ImVec2(q.x - r, q.y - r), ImVec2(q.x + r, q.y + r), IM_COL32(20, 20, 24, 255), 2.0f * s, 0, 1.5f * s);
+                draw->AddRectFilled(ImVec2(q.x - r, q.y - r), ImVec2(q.x + r, q.y + r), info.colour);
+                draw->AddRect(ImVec2(q.x - r, q.y - r), ImVec2(q.x + r, q.y + r), IM_COL32(20, 20, 24, 255), 0.0f, 0, 1.5f * s);
             } else {
                 draw->AddCircleFilled(q, r, info.colour);
                 draw->AddCircle(q, r, IM_COL32(20, 20, 24, 255), 0, 1.5f * s);
@@ -1597,8 +1638,11 @@ void drawViewportPanel(AppContext& ctx) {
         if (shown >= 0) {
             const HandleInfo& info = handleInfo(shown, sel);
             if (const double* v = handleValue(sel, info)) {
-                ImGui::SetTooltip("%s  %.1f %s\n%s\nHold Ctrl for bigger steps.", info.name, *v * info.display, info.unit,
-                                  ctx.dragHandle >= 0 ? "" : info.help);
+                const double now = *v * info.display;
+                const std::string value = std::string(info.name) + (now >= 1000.0 && std::string_view(info.unit) == "mm" ? format(" %.2f m", now / 1000.0)
+                                                                                                                         : format(" %.1f ", now) + info.unit);
+                if (ctx.dragHandle >= 0) ImGui::SetTooltip("%s%s%s", value.c_str(), gMassFollows ? "\n" : "", gMassFollows ? massLine().c_str() : "");
+                else ImGui::SetTooltip("%s\n%s\nHold Ctrl for bigger steps.", value.c_str(), info.help);
             } else {
                 ImGui::SetTooltip("Move %s\nx %.0f  y %.0f  z %.0f mm\n%s\nHold Ctrl for 10 mm steps.", sel.name.c_str(), sel.position.x * 1000.0,
                                   sel.position.y * 1000.0, sel.position.z * 1000.0, ctx.dragHandle >= 0 ? "" : info.help);
@@ -2067,7 +2111,7 @@ void colourBar(ImDrawList* dl, ImVec2 corner, float height, double lo, double hi
     const float words = (topWord ? lineH + 0.5f * pad : 0.0f) + (bottomWord ? lineH + 0.5f * pad : 0.0f);
     const float left = onLeft ? corner.x : corner.x - boxW;
     const ImVec2 boxLo(left, corner.y), boxHi(left + boxW, corner.y + height + lineH + 3.0f * pad + words);
-    dl->AddRectFilled(boxLo, boxHi, IM_COL32(12, 14, 19, 200), 4.0f * s);
+    dl->AddRectFilled(boxLo, boxHi, IM_COL32(12, 14, 19, 200));
     dl->AddText(ImVec2(boxLo.x + pad, boxLo.y + pad), IM_COL32(220, 225, 232, 240), title);
     const ImU32 wordColour = IM_COL32(165, 172, 184, 235);
     float top = boxLo.y + 2.0f * pad + lineH;
@@ -2170,7 +2214,7 @@ void drawSectionPicture(AppContext& ctx, const SectionPicture& pic, ImVec2 lo, I
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 hi(lo.x + size.x, lo.y + size.y);
     dl->PushClipRect(lo, hi, true);
-    dl->AddRectFilled(lo, hi, IM_COL32(20, 23, 30, 255), 4.0f * s);
+    dl->AddRectFilled(lo, hi, IM_COL32(20, 23, 30, 255));
     // The full width; a shorter picture shows less of the air above and below.
     const float scale = size.x / (pic.x1 - pic.x0), middle = 0.5f * (pic.y0 + pic.y1);
     const auto toScreen = [&](float x, float y) { return ImVec2(lo.x + (x - pic.x0) * scale, 0.5f * (lo.y + hi.y) - (y - middle) * scale); };

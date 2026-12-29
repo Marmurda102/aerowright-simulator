@@ -174,7 +174,7 @@ std::string projectToJson(const Project& p) {
         {"units", "SI: lengths in m, speeds in m/s, temperatures in K; angles in degrees; "
                   "airfoil sizes as fractions of chord"},
         {"project",
-         {{"name", p.name}, {"mass", p.mass}, {"section", p.kind == DesignKind::Airframe ? "airframe" : "airfoil"}, {"airfoilPointsPerSide", p.airfoilPointsPerSide}, {"parts", parts}, {"conditions", conditions}, {"tunnel", tunnel}}},
+         {{"name", p.name}, {"mass", p.mass}, {"massAuto", p.massAuto}, {"massScale", p.massScale}, {"section", p.kind == DesignKind::Airframe ? "airframe" : "airfoil"}, {"airfoilPointsPerSide", p.airfoilPointsPerSide}, {"parts", parts}, {"conditions", conditions}, {"tunnel", tunnel}}},
     };
     // nlohmann/json writes the shortest digits that read back as the exact
     // same double, so nothing is lost or rounded on a save / open round trip.
@@ -209,6 +209,8 @@ bool readProjectJson(std::string_view text, Project& out, std::string& error) {
         const json& proj = section(doc, "project");
         read(proj, "name", p.name);
         read(proj, "mass", p.mass);
+        read(proj, "massAuto", p.massAuto);  // files from before 1.0.2 keep the mass they were saved with
+        read(proj, "massScale", p.massScale);
         std::string sectionName;
         read(proj, "section", sectionName);
         p.kind = sectionName == "airframe" ? DesignKind::Airframe : DesignKind::Airfoil;
@@ -323,6 +325,7 @@ bool readProjectJson(std::string_view text, Project& out, std::string& error) {
     p.airfoilPointsPerSide = std::clamp(p.airfoilPointsPerSide, kMinAirfoilPoints, kMaxAirfoilPoints);
     for (Part& part : p.parts) part.wing.spanStations = std::clamp(part.wing.spanStations, kMinSpanStations, kMaxSpanStations);
     p.mass = std::isfinite(p.mass) ? std::clamp(p.mass, 0.0, 1.0e6) : 0.0;
+    p.massScale = std::isfinite(p.massScale) ? std::clamp(p.massScale, kMinMassScale, kMaxMassScale) : 1.0;
     for (Part& part : p.parts) {
         for (int i = 0; i < 3; ++i) part.position[i] = std::clamp(part.position[i], -1.0e4, 1.0e4);  // [m]
         if (part.isBody()) clampBody(part.body);
