@@ -1,123 +1,106 @@
-# Aerowright
+<p align="center">
+  <a href="https://aerowright.dev"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/logo-dark.svg"><img src="docs/readme/logo-light.svg" alt="Aerowright" width="440"></picture></a>
+</p>
 
-Wind tunnel simulator for airfoils and airframes. For Windows, written in C++20 with OpenGL 4.6.
+<p align="center">Wind tunnel simulator for airfoils and airframes</p>
 
-[Download](https://aerowright.dev/download) · [Handbook](https://aerowright.dev/handbook) · [Documentation](https://aerowright.dev/documentation) · [Validation](https://aerowright.dev/validation)
+<p align="center">
+  <a href="https://aerowright.dev/download"><img src="docs/readme/download.svg" alt="Download" height="42"></a>
+  <a href="https://aerowright.dev"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/website-dark.svg"><img src="docs/readme/website-light.svg" alt="Website" height="42"></picture></a>
+  <a href="https://aerowright.dev/handbook"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/handbook-dark.svg"><img src="docs/readme/handbook-light.svg" alt="Handbook" height="42"></picture></a>
+  <a href="https://aerowright.dev/documentation"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/documentation-dark.svg"><img src="docs/readme/documentation-light.svg" alt="Documentation" height="42"></picture></a>
+</p>
 
-![A light plane in the wind tunnel, with its lift and drag graphs](website/images/tunnel.webp)
+<p align="center">
+  <img src="website/images/flying-wing.webp" alt="Surface pressure and streamlines on a flying wing" width="100%">
+</p>
 
-## What it does
+Aerowright is a free Windows program for designing a wing or a whole airplane and testing it in a wind tunnel.
+The colors above are the air pressure on a flying wing, and the lines are the air going past it.
 
-- **Wind tunnel:** the air and pressure around a wing or a whole airframe at any airspeed, pitch and altitude.
-- **Numbers and graphs:** lift, drag, lift / drag and stall, recalculated as the design or the wind changes.
-- **Performance:** stall speed, top speed, climb and the pitch for level flight, from the mass and engines.
-- **Timed tests:** sweeps of pitch, airspeed or altitude, exported as CSV or JSON.
-- **3D editor:** wings, tails, fins, bodies and engines, typed in or dragged. 24 example designs are included.
-- **Live air:** a separate simulation of the air moving around a wing, on the graphics card.
+<img src="website/images/tunnel.webp" align="right" width="54%" alt="A light plane in the wind tunnel, with its lift and drag graphs">
 
-![Surface pressure and streamlines on a flying wing](website/images/flying-wing.webp)
+### Wind tunnel
 
-The [documentation](https://aerowright.dev/documentation) covers every control, the method and the limits of the results.
+Set the airspeed, pitch and altitude, and the lift, drag and stall follow along.
 
-## Method
+The mass and engines count too, so you also get the stall speed, top speed and climb.
 
-| Part | Method |
-|---|---|
-| Air | U.S. Standard Atmosphere 1976, Sutherland viscosity |
-| Airfoil section | Hess-Smith panel method coupled to a boundary layer (Thwaites, Michel, Head) |
-| Wing and airframe | Vortex lattice, with the section's drag and stall on every strip |
-| Live air | Lattice Boltzmann (D3Q19, regularized collision) in an OpenGL compute shader |
+<br clear="both">
+<br>
 
-The solvers are written from scratch in this repository.
+<img src="docs/readme/airfoil.webp" align="left" width="54%" alt="Pressure and streamlines around an airfoil as it tilts from 0 to 20 degrees">
+
+### Airfoils
+
+You can test just the cross-section of a wing.
+
+This one is a NACA 2412, tilting from 0° to 20°. The dark patch at the back is where the air stops following the wing.
+
+<br clear="both">
+<br>
+
+<img src="website/images/editor.webp" align="right" width="54%" alt="An airliner in the 3D editor">
+
+### 3D editor
+
+Pick one of the 24 example designs or start empty.
+
+Drag the wings, tails, bodies and engines around, or type in the sizes.
+
+<br clear="both">
+<br>
+
+<img src="website/images/handbook/structure.webp" align="left" width="44%" alt="A light plane's wing bending under load, coloured by stress">
+
+### Wing bending
+
+Shows how far the wing bends, where the stress is, and how many g it takes before it breaks.
+
+<br clear="both">
+<br>
+
+<img src="website/images/handbook/live.webp" align="right" width="44%" alt="Live air moving around a wing section">
+
+### Live air
+
+Watch the air move past the wing and the wake form behind it.
+
+<br clear="both">
+<br>
 
 ## Accuracy
 
-The [validation page](https://aerowright.dev/validation) compares lift and drag with published wind tunnel tests and gives the differences.
-The same comparisons run as tests (`tests/test_accuracy.cpp`). To rebuild the page (needs Python and matplotlib):
+<a href="https://aerowright.dev/validation"><img src="website/images/graphs/tapered-wing-lift.png" align="right" width="46%" alt="Measured and calculated lift of a tapered wing"></a>
 
-```powershell
-cmake --build --preset release --target aerowright_accuracy
-cmd /c "build\release\tests\aerowright_accuracy.exe > build\curves.json"
-python tools\make-validation-page.py
-```
+The results are compared with published wind tunnel tests, most of them by NASA and NACA.
 
-Live air is checked against published cylinder, sphere and airfoil results. This needs a graphics card and writes a report:
+The [validation page](https://aerowright.dev/validation) has every graph, including the ones that are further off.
 
-```powershell
-.\build\release\Aerowright.exe --validate lbm --out build\validation
-```
+<br clear="both">
 
-## Build
+## How it works
 
-Needs CMake 3.25+, Ninja and a C++20 compiler (tested with MinGW-w64 GCC 16).
-Libraries are downloaded automatically the first time CMake runs.
+It's written in C++20 and drawn with OpenGL 4.6. The solvers are written from scratch and are all in this repository.
 
-```powershell
-cmake --preset debug
-cmake --build --preset debug
-ctest --preset debug
-.\build\debug\Aerowright.exe
-```
-
-## Make the download zip
-
-```powershell
-powershell -ExecutionPolicy Bypass -File packaging\package.ps1
-```
-
-Builds Release, runs the tests (stops if any fail), and writes
-`dist\Aerowright-<version>-win64.zip` plus a `.sha256` checksum. The .exe is
-self-contained: it only needs DLLs that come with Windows 10 and 11.
-
-The documentation is built with `python tools\make-documentation.py` (needs typst, pypdf, pymupdf and Pillow).
-
-## Command line
-
-| Option | What it does |
+| Part | Method |
 |---|---|
-| `design.awproj` | Open a design |
-| `--validate lbm` | Check live air against published results. `src/app/Validate.h` lists the other suites |
-| `--out folder` | Where `--validate` writes its report |
-| `--screenshot out.png` | Save a picture without showing a window, then exit |
-| `--size 1600x900` | Window size, with `--screenshot` |
-| `--frames 10` | Frames to run before the picture |
-| `--template N` | Start from example design N |
-| `--theme dark` | Start in the dark theme |
-| `--fresh-layout` | Ignore the saved window layout |
+| Air | U.S. Standard Atmosphere 1976 |
+| Airfoil section | Panel method with a boundary layer |
+| Wing and airframe | Vortex lattice, using the airfoil's drag and stall |
+| Live air | Lattice Boltzmann |
 
-`src/main.cpp` has the rest, which are used for taking pictures.
+## Build it yourself
 
-## Layout
+You need CMake 3.25 or newer, Ninja and a C++20 compiler (tested with MinGW-w64 GCC 16). CMake downloads the libraries the first time.
 
-```
-src/core/         constants, units, standard atmosphere
-src/geometry/     airfoils, wing and body meshes
-src/solvers/aero/ airfoil section and vortex lattice
-src/solvers/lbm/  live air, on the CPU and the GPU
-src/solvers/structure/  wing bending
-src/render/       OpenGL: shaders, camera, scene, pictures
-src/ui/           home screen, panels, theme
-src/app/          main loop, designs, files, settings, timed tests, validation
-src/platform/     Windows paths, file writing, Open and Save windows
-shaders/          GLSL, shipped next to the .exe
-tests/            Catch2 tests and published data
-tools/            scripts for the documentation, the website and checking the example designs
-docs/             source of the documentation
-website/          the website, aerowright.dev
-packaging/        zip script and the README in the zip
-third_party/      generated OpenGL loader (glad)
+```powershell
+cmake --preset release
+cmake --build --preset release
+.\build\release\Aerowright.exe
 ```
 
-## Conventions
-
-- SI units everywhere inside; convert only for display.
-- World axes: +x downstream (the wind blows along +x), +y to the left wing tip, +z up.
-- Everything the app writes goes in `saves` next to the .exe: `Designs`, `Wings`,
-  `Exports`, `Screenshots`, `Settings` and `Backups` (crash recovery). If the app's
-  folder can't be written to, the same folders go in `Documents\Aerowright`.
-- Project files (`.awproj`) are zips holding `project.json`: SI units, full 64-bit
-  numbers and a `formatVersion` so older files keep opening. Missing values get
-  their defaults; files from a newer format are refused with a clear message.
+Tests, packaging, command line options and the folder layout are in [docs/BUILDING.md](docs/BUILDING.md).
 
 ## License
 
