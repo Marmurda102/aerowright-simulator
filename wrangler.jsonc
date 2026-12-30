@@ -1,0 +1,6 @@
+{
+  // The website, aerowright.dev: Cloudflare serves the website folder whenever the "live" branch changes.
+  "name": "aerowright",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./website" }
+}

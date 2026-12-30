@@ -22,7 +22,3 @@ compile_commands.json
 # Output of Aerowright.exe --validate
 validation/
 validation_progress.txt
-
-# The zips and PDFs are under Releases
-/website/downloads/*
-!/website/downloads/.gitkeep

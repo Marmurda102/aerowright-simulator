@@ -103,7 +103,7 @@ shaders/          GLSL, shipped next to the .exe
 tests/            Catch2 tests and published data
 tools/            scripts for the documentation, the website and checking the example designs
 docs/             source of the documentation
-website/          the website, aerowright.dev (the zips and PDFs are under Releases)
+website/          the website, aerowright.dev
 packaging/        zip script and the README in the zip
 third_party/      generated OpenGL loader (glad)
 ```
