@@ -1,8 +1,7 @@
 #pragma once
 
-// A plane's body (fuselage): a smooth closed shape, round or oval in cross
-// section, with a rounded nose and a tail cone that can sweep up. No windows
-// or other detail: just the shape the air sees.
+// The body of a plane (the fuselage): round or oval, with a rounded nose and a tail that gets
+// thinner. No windows or other detail, only the shape the air meets.
 
 #include <glm/vec3.hpp>
 
@@ -14,35 +13,35 @@ struct BodyParams {
     double length = 1.0;     // nose to tail [m]
     double width = 0.12;     // widest, side to side [m]
     double height = 0.14;    // tallest, bottom to top [m]
-    double nose = 0.15;      // share of the length that is nose (from a point to full size)
-    double tail = 0.40;      // share of the length that is tail cone
-    double tailSize = 0.15;  // size of the tail end, as a share of the full size
-    double tailUp = 0.6;     // 0 = tail end on the centre line, 1 = the top stays straight to the end
-    // Where a new wing goes on this body: root leading edge at this share of the length,
-    // at this height (-1 = bottom, 0 = middle, 1 = top).
+    double nose = 0.15;      // how much of the length is nose
+    double tail = 0.40;      // how much of the length is tail
+    double tailSize = 0.15;  // size of the tail end compared with the full size
+    double tailUp = 0.6;     // 0 = the tail end sits in the middle, 1 = the top stays straight to the end
+    // Where a new wing goes: how far back (as a share of the length), and how high (-1 = bottom, 0
+    // = middle, 1 = top).
     double wingAt = 0.35;
     double wingHeight = -0.5;
     double wingSpan = 0.0;    // tip to tip [m]; 0 = 1.1 x the length
-    double wingSweep = 0.0;   // leading-edge sweep [deg]
-    double wingAspect = 8.0;  // span / mean chord: long and slim (gliders) to short and wide
+    double wingSweep = 0.0;   // how far the wing points back [deg]
+    double wingAspect = 8.0;  // high = long and slim like a glider, low = short and wide
 };
 
 struct BodySection {
-    double size = 0.0;     // share of the full width and height here (0..1)
-    double centreZ = 0.0;  // how far the centre is raised here [m]
+    double size = 0.0;     // size here compared with the full size (0 to 1)
+    double centreZ = 0.0;  // how far the middle is raised here [m]
 };
 
-// The cross-section at t = 0 (nose) .. 1 (tail end).
+// The body's size at t: 0 is the nose, 1 is the tail end.
 BodySection bodySection(const BodyParams& body, double t);
 
-// position = nose tip, on the body's centre line.
+// position is the tip of the nose.
 Mesh buildBodyMesh(const BodyParams& body, const glm::dvec3& position);
 
-// Outside surface area [m^2] (what the air rubs along) and the largest cross-section area [m^2].
+// The outside surface the air rubs along, and the largest cross-section [m^2].
 double bodyWettedArea(const BodyParams& body);
 double bodyFrontalArea(const BodyParams& body);
 
-// Keeps every number in a sensible range.
+// Keeps every number sensible.
 void clampBody(BodyParams& body);
 
 }  // namespace aw

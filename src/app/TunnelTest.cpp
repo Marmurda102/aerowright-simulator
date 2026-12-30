@@ -40,7 +40,7 @@ double TestSample::swept(SweepWhat what) const {
     return 0.0;
 }
 
-// Samples worked out ahead of the screen, in order.
+// Values worked out before the screen needs them, in order.
 struct TunnelTest::Worker {
     std::mutex lock;
     std::vector<TestSample> samples;
@@ -113,7 +113,7 @@ bool TunnelTest::advance(const AeroModel& model, double elapsed) {
     const int total = static_cast<int>(std::lround(duration_ * rate_));
     if (!worker_) {
         worker_ = std::make_shared<Worker>();
-        TunnelTest settings = *this;  // what to sweep (the copy has no worker)
+        TunnelTest settings = *this;  // what to test
         settings.worker_.reset();
         settings.samples_.clear();
         std::thread([w = worker_, settings, model, total] {
@@ -161,8 +161,9 @@ bool TunnelTest::runCurve(const AeroModel& model, const std::atomic<bool>& stop,
     const int total = static_cast<int>(std::lround(duration_ * rate_));
     std::vector<TestSample> all(static_cast<std::size_t>(total) + 1);
     std::vector<char> have(all.size(), 0);
-    // Some cores are left free, so the window stays smooth.
+    // Leave some of the computer's cores free, so the window stays smooth.
     const int threads = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) - 3, 1, 6);
+    // Four rounds: every 8th point first, then every 4th, every 2nd, and the rest.
     for (int step = 8; step > 0; step /= 2) {
         if (step < 8 && stop) return false;
         std::vector<int> todo;
@@ -171,6 +172,7 @@ bool TunnelTest::runCurve(const AeroModel& model, const std::atomic<bool>& stop,
         }
         if (!have.back() && (todo.empty() || todo.back() != total)) todo.push_back(total);
         std::atomic<std::size_t> next{0};
+        // Each core takes the next point that nobody has done yet.
         const auto work = [&] {
             for (std::size_t k = next++; k < todo.size(); k = next++) {
                 aero::FlowConditions flow;
@@ -184,6 +186,7 @@ bool TunnelTest::runCurve(const AeroModel& model, const std::atomic<bool>& stop,
         for (std::thread& t : pool) t.join();
         for (int i : todo) have[static_cast<std::size_t>(i)] = 1;
 
+        // Hand over the points we have so far.
         TunnelTest soFar = *this;
         soFar.worker_.reset();
         soFar.running_ = false;
@@ -196,6 +199,7 @@ bool TunnelTest::runCurve(const AeroModel& model, const std::atomic<bool>& stop,
     return true;
 }
 
+// A table that opens in Excel.
 std::string TunnelTest::toCsv() const {
     std::string out =
         "time_s,pitch_deg,airspeed_m_s,altitude_m,air_density_kg_m3,reynolds,lift_N,drag_N,induced_drag_N,profile_drag_N,"
@@ -210,6 +214,7 @@ std::string TunnelTest::toCsv() const {
     return out;
 }
 
+// The same numbers for other programs, with the settings of the test.
 std::string TunnelTest::toJson(const std::string& designName) const {
     using nlohmann::json;
     json rows = json::array();

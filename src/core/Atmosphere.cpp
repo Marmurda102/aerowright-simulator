@@ -10,24 +10,24 @@ namespace {
 
 using namespace constants;
 
-// U.S. Standard Atmosphere 1976 layers (geopotential base altitude, base
-// temperature, lapse rate). Base pressures are derived from these, not typed in.
+// The layers of the atmosphere: where each starts, how warm it is there, and how fast that changes
+// on the way up. The pressures are worked out from these. (U.S. Standard Atmosphere 1976)
 struct Layer {
-    double baseAltitude;  // geopotential [m]
+    double baseAltitude;  // height where the layer starts [m]
     double baseTemperature;  // [K]
     double lapseRate;     // [K/m]
 };
 
 constexpr Layer kLayers[] = {
-    {0.0, 288.15, -0.0065},     // troposphere
-    {11000.0, 216.65, 0.0},     // tropopause
-    {20000.0, 216.65, 0.001},   // stratosphere 1
-    {32000.0, 228.65, 0.0028},  // stratosphere 2
-    {47000.0, 270.65, 0.0},     // stratopause (top of our range)
+    {0.0, 288.15, -0.0065},     // the lowest layer, where we live
+    {11000.0, 216.65, 0.0},     // where airliners cruise
+    {20000.0, 216.65, 0.001},   // lower stratosphere
+    {32000.0, 228.65, 0.0028},  // upper stratosphere
+    {47000.0, 270.65, 0.0},     // the highest we go
 };
 constexpr int kLayerCount = static_cast<int>(sizeof(kLayers) / sizeof(kLayers[0]));
 
-// Pressure at height h inside a layer, given the pressure at its base.
+// The pressure at height h in a layer, from the pressure at the bottom of that layer.
 double layerPressure(const Layer& layer, double basePressure, double h) {
     const double dh = h - layer.baseAltitude;
     if (layer.lapseRate == 0.0) {
@@ -52,7 +52,7 @@ AirState standardAtmosphere(double altitude, double temperatureOffset) {
     const double z = std::clamp(altitude, -500.0, 47000.0);
     const double h = geopotentialAltitude(z);
 
-    // Walk up the layers, carrying the base pressure of each one.
+    // Climb through the layers one by one, working out the pressure at the start of each.
     double basePressure = kSeaLevelPressure;
     int i = 0;
     for (; i + 1 < kLayerCount && h > kLayers[i + 1].baseAltitude; ++i) {

@@ -1,0 +1,14 @@
+# The same airplane without its tailplane, propellers at zero thrust. NASA TN D-4983, figure 10(a).
+# pitch [deg], lift and pitching moment coefficients
+-3.7,0.03,-0.05
+-1.7,0.2,-0.048
+0.3,0.35,-0.045
+2.3,0.52,-0.035
+4.3,0.66,-0.035
+6.25,0.82,-0.035
+8.3,0.99,-0.03
+10.9,1.17,-0.03
+12.3,1.25,-0.03
+14.75,1.32,-0.04
+16.3,1.22,-0.03
+18.3,1.16,-0.04

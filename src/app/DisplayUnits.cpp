@@ -35,7 +35,7 @@ bool parseHeightUnit(const std::string& name, HeightUnit& unit) {
     return false;
 }
 
-// Exact by definition: a knot is 1852 m an hour, a mile 1609.344 m, a foot 0.3048 m.
+// These are exact: a knot is 1852 m an hour, a mile is 1609.344 m, a foot is 0.3048 m.
 double DisplayUnits::perSpeed() const {
     switch (speed) {
         case SpeedUnit::MetresPerSecond: return 1.0;

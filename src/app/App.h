@@ -1,5 +1,5 @@
 #pragma once
-// The Aerowright window, its main loop, and the state the panels share.
+// The app's window, its main loop, and everything the panels share.
 
 #include <array>
 #include <atomic>
@@ -22,6 +22,7 @@
 #include "app/TunnelTest.h"
 #include "app/Project.h"
 #include "app/Settings.h"
+#include "app/Structure.h"
 #include "app/Tunnel.h"
 #include "render/Camera.h"
 #include "render/Framebuffer.h"
@@ -34,10 +35,10 @@ struct GLFWwindow;
 namespace aw {
 
 struct AppOptions {
-    std::filesystem::path screenshotPath;  // set: render hidden, save a PNG, exit (used for automated checks)
+    std::filesystem::path screenshotPath;  // if set: draw hidden, save a picture and close (for checks)
     int width = 1600;
     int height = 900;
-    int screenshotFrames = 10;  // frames to run first so layout and fonts settle
+    int screenshotFrames = 10;  // frames to draw first, so everything settles
     bool freshLayout = false;   // ignore the saved window layout
     DisplayUnits units;         // screenshots: --units kt,ft
     bool lightTheme = true;     // screenshots: --theme dark turns it off
@@ -48,36 +49,36 @@ struct AppOptions {
     int tutorialStep = -1;      // screenshots: show this tutorial step
     int guideTab = -1;          // screenshots: open the guide on this tab
     int tunnelView = -1;        // wing picture: 0 = side, 1 = top, -1 = as saved
-    int tunnelCase = -1;        // >= 0: open the wind tunnel's Live air view and start this case (0 = Re 20, 1 = Re 100, 2 = wing)
-    bool tunnel3d = false;      // the Airframe tunnel in 3D (as it is unless airframeView is set)
+    int tunnelCase = -1;        // 0 or more: open live air and start this test (0 and 1 = cylinder, 2 = wing)
+    bool tunnel3d = false;      // the tunnel in 3D (as it is, unless airframeView is set)
     std::string typed;          // screenshots: typed after the clicks, then Enter
     float wheel = 0.0f;         // screenshots: wheel steps after the clicks
-    int airframeView = -1;      // >= 0: the Airframe tunnel's view (0 left .. 5 back)
+    int airframeView = -1;      // 0 or more: the side the tunnel is seen from (0 left .. 5 back)
     std::string panel;          // screenshots: open this panel and bring it to the front
     std::vector<std::array<float, 4>> mouse;  // screenshots: clicks and drags to make first, {from x, y, to x, y}
     int plotsTab = -1;          // screenshots: show the Views panel on this tab (0 above, 1 side, 2 front, 3 airfoil)
     int selectPart = -1;        // screenshots: select this part
     std::string naca;           // screenshots: give the wings this NACA code
-    double angle = 1e9;         // screenshots: this angle of attack (1e9 = keep)
-    int tunnelTest = -1;        // >= 0: open the wind tunnel and run a whole timed test (0 = angle, 1 = airspeed, 2 = altitude)
+    double angle = 1e9;         // screenshots: this pitch (1e9 = leave it)
+    int tunnelTest = -1;        // 0 or more: run a whole test (0 = pitch, 1 = airspeed, 2 = altitude)
     std::vector<std::string> keys;   // screenshots: press these after the clicks, such as "Ctrl+C"
     std::filesystem::path openFile;  // .awproj to open at start (also works with --screenshot)
 };
 
-// File menu actions. The menu only asks; App does them between frames, since
-// the Windows Open / Save windows block while they're shown.
+// What the File menu can do. The menu only asks, and the app does it between two frames, because
+// Windows' own Open and Save windows stop everything while they are open.
 enum class FileAction { None, New, Open, OpenPath, Save, SaveAs, Exit };
 enum class UnsavedChoice { None, Save, DontSave, Cancel };
 enum class RecoveryChoice { None, Restore, Discard };
 
-// Everything the panels read and change.
+// Everything the panels show and change.
 struct AppContext {
     Project project;
     ProjectResults results;
-    bool projectChanged = true;  // re-evaluate before the next draw
-    AeroModel aeroModel;         // lift and drag engine (real speed)
-    aero::AeroResult aero;       // at the project's test conditions
-    // Lift and drag summed up for the flight numbers, worked out on a worker thread.
+    bool projectChanged = true;  // work everything out again before drawing
+    AeroModel aeroModel;         // works out the lift and drag
+    aero::AeroResult aero;       // at the current settings
+    // The lift and drag at many pitches, for the flight numbers. Worked out in the background.
     DragPolar polar;
     std::future<DragPolar> polarJob;
     std::string polarKey, polarJobKey;
@@ -87,24 +88,24 @@ struct AppContext {
     bool projectDirty = false;          // changed since the last save
     bool autosaveDirty = false;         // changed since the last autosave
     Settings settings;
-    bool settingsChanged = false;       // write settings.json soon
+    bool settingsChanged = false;       // the settings need saving
 
     FileAction fileRequest = FileAction::None;  // set by menus, shortcuts, drag and drop
     std::filesystem::path fileRequestPath;      // for OpenPath
-    int newPreset = 0;                          // for New: index into designTemplates(); -1 blank wing, -2 blank airframe
-    std::optional<Project> pendingDesign;       // for New: this design instead of a template (e.g. a wing sent to Airfoil)
-    // "Save changes?" prompt before New / Open / Exit throws away edits.
+    int newPreset = 0;                          // for New: which preset; -1 = empty wing, -2 = empty airframe
+    std::optional<Project> pendingDesign;       // for New: this design instead of a preset
+    // The "Save changes?" question, before unsaved work is lost.
     bool openUnsavedPrompt = false;
     UnsavedChoice unsavedChoice = UnsavedChoice::None;
-    // "Restore unsaved work?" prompt after a crash.
+    // The "Restore unsaved work?" question, after a crash.
     bool openRecoveryPrompt = false;
     std::string recoveryText;
     RecoveryChoice recoveryChoice = RecoveryChoice::None;
-    // Simple message box (errors when saving or opening).
+    // A small message, for errors.
     std::string messageTitle, messageText;
     bool openMessage = false;
 
-    // Call after the user changes the design.
+    // Call this after every change to the design.
     void markEdited() {
         projectChanged = true;
         projectDirty = true;
@@ -112,10 +113,10 @@ struct AppContext {
         editPending = true;
     }
 
-    // Undo / redo. Every finished edit (a typed value, a drag let go, a part
-    // added) is one step; App records it once the mouse is let go.
+    // Undo and redo. One finished change is one step, such as a typed value or a drag that was let
+    // go.
     std::vector<Project> undoStack, redoStack;
-    Project committed;         // the design after the last finished edit
+    Project committed;         // the design after the last finished change
     bool editPending = false;  // changed since then
     static constexpr std::size_t kMaxUndo = 200;
     void commitEdit() {
@@ -160,13 +161,13 @@ struct AppContext {
     OrbitCamera camera;
     SceneOptions sceneOptions;
     SceneStyle sceneStyle;
-    // GL objects: created after the window, destroyed before it.
+    // Drawing things. They only exist while the window does.
     std::unique_ptr<SceneRenderer> scene;
     std::unique_ptr<Framebuffer> viewportBuffer;
     std::unique_ptr<ModelPicture> tunnelPicture;  // the plane in the Airframe tunnel, coloured by pressure
     std::unique_ptr<ModelPicture> homePicture;    // the flying wing on the home page
-    // The Airframe wind tunnel's flat picture: which side it's seen from,
-    // and its flow lines (worked out on a worker thread).
+    // The tunnel's flat picture: the side it is seen from, and its air lines (worked out in the
+    // background).
     int tunnelView = 0;  // TunnelView
     bool tunnel3d = true;       // seen in 3D instead, with its own camera
     OrbitCamera tunnelCamera;
@@ -175,10 +176,28 @@ struct AppContext {
     TunnelFlow flow;
     std::future<TunnelFlow> flowJob;
     std::string flowKey, flowJobKey;
-    int meshRevision = 0;  // goes up whenever the design's mesh is rebuilt
-    bool fitCameraRequested = true;    // frame the design at once (a new one was opened)
+    int meshRevision = 0;  // goes up whenever the shape is built again
+    bool fitCameraRequested = true;    // show the whole design at once
     bool fitCameraSmoothly = false;    // the user pressed Fit or F
-    int boundsRevision = -1;           // the mesh the camera last measured
+    int boundsRevision = -1;           // the shape the camera last looked at
+
+    // The main wing under load (Structure.h), worked out every frame.
+    struct WingView {
+        WingSpar spar;
+        WingStrength strength;
+        WingBend bend;
+        Mesh mesh;                   // the design with the wing bent
+        std::vector<float> colours;  // how close each point is to breaking (1 = breaks)
+        int revision = 0;            // goes up whenever mesh or colours change
+        bool active = false;         // it belongs to the design as it is now
+        bool onScreen = false;       // the Structure panel is in front
+        bool bent = true, coloured = true;  // the user's choices there
+        float scale = 1.0f;          // draws the bend this many times larger
+        std::vector<double> drawn;   // the bend on the screen follows the real one smoothly
+        [[nodiscard]] bool stressShown() const { return active && onScreen && coloured; }
+        [[nodiscard]] bool bendShown() const { return active && bent; }
+    } wing;
+    bool balanceShown = false;  // the Balance panel is in front: its marks are on the plane in the tunnel
 
     PanelVisibility panels;
     ThemeKind theme = ThemeKind::Light;
@@ -196,14 +215,14 @@ struct AppContext {
     bool wholeSelected = false;  // the design's name is selected in the parts list: Delete removes everything
     std::vector<Part> clipboard;  // copied parts; only in the app, and kept when another design is opened
     bool nudging = false;         // an arrow key is moving a part: one undo step until it is let go
-    // Which of the two middle panels are on the screen, as of the last frame, and
-    // whether the mouse or the keyboard is in the editor. For the keys.
+    // Which of the two middle panels were on screen in the last frame, and whether the editor is
+    // in use. Decides what the keys do.
     bool editorShown = false, tunnelShown = false, editorActive = false;
-    // 3D editor: drag handles on the selected part.
+    // The handles on the selected part in the 3D editor.
     bool showHandles = true;
     int dragHandle = -1;      // the handle being dragged (-1 = none)
-    double dragRaw = 0.0;     // its value before snapping
-    glm::dvec3 dragRawPos{0.0};  // Move: the position before snapping
+    double dragRaw = 0.0;     // its value before it snaps to a round number
+    glm::dvec3 dragRawPos{0.0};  // Move: the place before it snaps
 
     void restored() {
         committed = project;
@@ -214,41 +233,41 @@ struct AppContext {
         selectedPart = std::clamp(selectedPart, 0, std::max(0, static_cast<int>(project.parts.size()) - 1));
     }
 
-    // Particle wind tunnel (live air). GL object: destroyed before the window.
+    // Live air.
     std::unique_ptr<TunnelSession> tunnel;
     bool showTunnel = true;
-    std::string focusPanel;            // bring this panel to the front once it's drawn
+    std::string focusPanel;            // bring this panel to the front
     bool focusTests = false;           // ...and the Tests panel just before it
-    bool tunnelLive = false;           // Live air (GPU particles) instead of the real-speed picture
+    bool tunnelLive = false;           // show live air instead of the normal picture
     TunnelTest tunnelTest;             // the timed test
-    double tunnelTestStart = 0.0;      // glfwGetTime() when it started
+    double tunnelTestStart = 0.0;      // when it started
     bool tunnelTestRequest = false;    // start one before the next frame
-    bool tunnelTestInstant = false;    // ...and record it all at once (automated screenshots)
-    std::string tunnelTestKey;         // the design and settings it was run for
-    // The same sweep, kept up to date by itself for the graphs: worked out on a worker thread.
+    bool tunnelTestInstant = false;    // ... and finish it at once (for pictures)
+    std::string tunnelTestKey;         // the design and settings it was run with
+    // The same test, kept up to date for the graphs. Worked out in the background.
     TunnelTest curve;
     struct CurveWork {
         std::atomic<bool> stop{false};
         std::mutex lock;
-        std::optional<TunnelTest> ready;  // a finer curve than the one shown, to pick up
+        std::optional<TunnelTest> ready;  // a finer curve that is ready to show
     };
     std::shared_ptr<CurveWork> curveWork;
-    std::future<bool> curveJob;       // true: every point was recorded
+    std::future<bool> curveJob;       // true when it got through every point
     std::string curveKey, curveJobKey, curveKeyNow;
-    // What the graphs show: a timed test until something changes, else the curve.
+    // What the graphs show: a finished test until something changes, and otherwise the curve.
     [[nodiscard]] const TunnelTest& shownTest() const {
         return tunnelTest.running() || (!tunnelTest.empty() && tunnelTestKey == curveKeyNow) ? tunnelTest : curve;
     }
-    int exportRequest = 0;             // 1 = CSV, 2 = JSON: App shows the save window between frames
-    // Real-speed picture, computed on a worker thread.
+    int exportRequest = 0;             // 1 = CSV, 2 = JSON
+    // The normal picture, worked out in the background.
     SectionPicture sectionPicture;
     std::future<SectionPicture> sectionJob;
     std::string sectionKey, sectionJobKey;
-    bool tunnelRestart = false;  // (re)start with the chosen case before the next frame
+    bool tunnelRestart = false;  // start it (again) before the next frame
     std::string tunnelError;
-    std::string tunnelDesign;          // the design the running wing test was started with (to spot edits)
-    bool tunnelStale = false;          // the design changed since the wing test started
-    double tunnelLiftEstimate = 0.0;   // rough-formula CL for the wing test, for comparison
+    std::string tunnelDesign;          // the design it was started with
+    bool tunnelStale = false;          // the design has changed since then
+    double tunnelLiftEstimate = 0.0;   // a rough guess of the lift, to compare with
 
     // Home menu and tutorial.
     bool showHome = false;
@@ -261,7 +280,7 @@ struct AppContext {
     }
     int tutorialStep = -1;     // >= 0: the tutorial is showing this step
     int tutorialFocused = -1;  // the step whose window was last brought to the front
-    // Where the tutorial points: panels note where each named spot is drawn.
+    // Where the tutorial points. The panels write down where everything is.
     struct ScreenRect {
         float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
         int frame = -1;  // the frame it was drawn in
@@ -292,6 +311,7 @@ private:
     void initImGui();
     void updatePolar();
     void updateCurve();
+    void updateWing();
     void frame();
     void drawMainWindow();
     void saveScreenshotOfBackBuffer();

@@ -35,7 +35,8 @@
     #grid-table((0.8in, 1.3in, 1.3in, 1fr), ([Revision], [Date], [Software], [Description]),
       [A], [22 December 2026], [1.0.0], [First issue.],
       [B], [23 December 2026], [1.0.1], [Wind lines coloured by air speed. New keys, with cut, copy and paste of parts. Jet engines are placed to suit the wing.],
-      [#revision], [#issued], [#app-version], [The mass of an airframe follows the size of its parts.])
+      [C], [28 December 2026], [1.0.2], [The mass of an airframe follows the size of its parts.],
+      [#revision], [#issued], [#app-version], [Balance and stability, the flight envelope and the bending of the wing, for airframes. The pitching moment includes the camber of the airfoils and the effect of the bodies.])
 
     == Superseded issues
     This document describes version #app-version. Screens, limits and results may differ in other versions. The version in use is shown at the bottom left of the home screen and in the title bar.
@@ -142,9 +143,9 @@ This procedure builds a light aircraft from a template and measures its lift and
 
 #let light = json("presets.json").find(p => p.name == "Light plane, high wing")
 #grid-table((1fr, 1fr), ([Quantity], [Value]), reach: false, caption: [Expected results: light plane, high wing, at 55 m/s, 4° and sea level],
-  [Lift], [18,025 N],
-  [Drag], [1,024 N],
-  [Lift / drag], [17.6],
+  [Lift], [18,041 N],
+  [Drag], [1,047 N],
+  [Lift / drag], [17.2],
   [Stall speed], [#calc.round(light.stall, digits: 1) m/s],
   [Pitch to fly level], [#calc.round(light.level, digits: 1)°],
 ) <tab-first>
@@ -193,7 +194,7 @@ Each section offers #ui[Nothing], which is an empty design, and a list of templa
   [3], ui[Properties], [Dimensions of the selected part and the test conditions. See @sec-properties.],
   [4], ui[3D Editor], [The design in three dimensions, with handles to change it. See @sec-viewport.],
   [5], ui[Wind Tunnel], [Test conditions, picture and results. See @sec-tunnel.],
-  [6], ui[Tests], [Graphs of lift, drag and lift / drag against pitch, airspeed or altitude, and the timed test. See @sec-graphs.],
+  [6], ui[Tests], [Graphs of lift, drag and lift / drag against pitch, airspeed or altitude, and the timed test. See @sec-graphs. The tabs beside it are #ui[Balance], see @sec-balance, #ui[Envelope], see @sec-envelope, and #ui[Structure], see @sec-structure.],
   [7], [Status bar], [Wind tunnel state, time per frame, graphics card, OpenGL version and units in use.],
 )
 Designs open in the 3D editor.
@@ -528,7 +529,7 @@ The wind tunnel displays the air around the design and the forces on it. The res
   ui[Pitch], [−10 to 25°], [−20 to 25°], [0.5°],
   ui[Altitude], [0 to 15,000 m], [−500 to 20,000 m], [100 m or 500 ft],
 ) <tab-sliders>
-The buttons after the airspeed and altitude boxes change the units.
+The buttons after the airspeed and altitude boxes change the units. The #ui[Properties] and #ui[Tests] panels have the same buttons.
 
 == Airframe views <sec-views>
 #idx("streamlines", "wind tunnel, 3D view", "tip vortices")
@@ -652,6 +653,78 @@ The recorded test stays on the graphs until the design or a condition changes. #
 The colour is the speed of the air, from dark (slow) to pale yellow (fast). The table below the picture gives the simulated time, lift and drag, and the #ui[Real speed] result for comparison. The numbers settle after the air has travelled about 10 chord lengths. Select #ui[Reset] after changing the design.
 
 #caution[Live air runs at a Reynolds number of about 1,000, far below that of a real wing. Its lift and drag apply to those conditions only. Use the #ui[Real speed] results for design.]
+
+= Balance <sec-balance>
+#idx("balance point", "centre of gravity", "neutral point", "stability", "margin", "trim", "load")
+The #ui[Balance] panel shows whether an airframe is stable in pitch, and how to trim it. The airframe needs a mass and a wing. The values change while parts are moved or resized. While this tab is in front, the balance point, the neutral point and the load are also marked on the aircraft in the wind tunnel.
+
+#fig(shot("balance", width: 2.9in), [Balance panel, light plane at 55 m/s]) <fig-balance>
+
+#grid-table((1.6in, 1fr), ([Item], [Meaning]), caption: [Balance panel],
+  [Balance point], [Centre of gravity of the aircraft. Black and white mark.],
+  [Neutral point], [Point at which added lift acts when the pitch changes. Orange ring.],
+  ui[Load], [People, freight, fuel or battery. Drag the slider to move it: 0% is the nose, 100% the tail end. The total mass does not change. On an aircraft without a body, the load is along the root chord.],
+  ui[Stable], [#ui[Yes]: a gust that raises the nose is followed by a push back down. #ui[Barely]: the margin is below 5%. #ui[No]: the nose keeps rising.],
+  ui[Margin], [Distance from the balance point back to the neutral point, as a share of the mean chord. Most aircraft have 5 to 25%.],
+  [#ui[Hands-off pitch], #ui[Hands-off speed]], [Pitch at which the aircraft settles with the tail as it is, and the airspeed for level flight at that pitch. #ui[None]: it does not settle at a pitch that makes lift.],
+  ui[Tail tilt now], [Incidence of the tail. Airframes with a tail only.],
+  ui[Tail tilt to fly level], [Incidence of the tail for level flight, hands off, at the selected airspeed and altitude. #ui[None]: the airspeed is too low, or more than 15° is needed.],
+  ui[Trim the tail], [Sets the tail to that incidence.],
+  [Graph], [Moment coefficient about the balance point against pitch, nose up positive. The dot is the selected pitch. The line of a stable aircraft falls from left to right, and crosses zero at the hands-off pitch.],
+)
+
+To make an aircraft more stable, move the load or the engines forward, or use a larger tail or one further back. A very large margin makes an aircraft slow to turn and needs more force from the tail.
+
+= Envelope <sec-envelope>
+#idx("flight envelope", "load factor", "manoeuvring speed", "strength limit")
+The #ui[Envelope] panel shows how hard an airframe can pull at each airspeed before it stalls or exceeds the load its structure must be certified for. The airframe needs a mass and a wing. The values apply at the selected altitude.
+
+#fig(shot("envelope", width: 2.9in), [Envelope panel, light plane at 55 m/s]) <fig-envelope>
+
+#grid-table((1.6in, 1fr), ([Item], [Meaning]), caption: [Envelope panel],
+  ui[Built as], [Category that sets the strength limit: #ui[Normal] 3.8 and −1.52 g, #ui[Aerobatic] 6 and −3 g, #ui[Airliner] 2.5 and −1 g.],
+  ui[Now], [#ui[Inside]: within every limit. #ui[Stalled]: beyond the pitch of maximum lift. #ui[Overloaded]: beyond the strength limit. #ui[Too fast]: above the top speed. During a test this follows the test.],
+  ui[Load now], [Lift divided by weight. Level flight is 1 g.],
+  [#ui[Stall speed], #ui[Stall speed, inverted]], [Lowest airspeed for level flight, upright and upside down.],
+  ui[Manoeuvring speed], [Airspeed at which the stall and strength limits meet. Below it the wing stalls before the strength limit is reached. #ui[None]: the aircraft cannot fly that fast.],
+  ui[Your wing's limit], [Load that the wing of this design is allowed, from the #ui[Structure] panel. See @sec-structure.],
+  ui[Top speed], [Highest airspeed in level flight. #ui[None]: no engines, or not enough thrust.],
+  [Graph], [Load against airspeed. The aircraft can fly in the shaded area. The circles are the stall speed and the manoeuvring speed, and the diamond is the selected condition. The green lines are the limit of the wing itself. Without a top speed, the graph ends at 1.5 times the manoeuvring speed.],
+)
+
+#caution[The strength limit is the certification requirement for the category. It is not calculated from the design. Compare it with the limit of the wing.]
+
+= Structure <sec-structure>
+#idx("structure", "spar", "wing bending", "stress")
+The #ui[Structure] panel shows how far the main wing of an airframe bends, how close it is to breaking, and the load it can carry. The airframe needs a mass and a wing.
+
+#fig(shot("structure"), [Structure panel, light plane at 55 m/s and 10° pitch]) <fig-structure>
+
+The wing is held by its spar: two flat caps, one below the upper skin and one above the lower skin. A new wing starts with a spar that suits it. After that the spar stays as it is, so a longer wing or a heavier aircraft can become too weak.
+
+#grid-table((1.6in, 1fr), ([Item], [Meaning]), caption: [Structure panel],
+  ui[Material], [Aluminium, carbon fibre, wood or steel. See @tab-materials.],
+  ui[Spar width], [Width of the caps, as a share of the chord.],
+  ui[Spar thickness], [Thickness of each cap at the side of the body. The caps become thinner towards the tip.],
+  ui[Size the spar], [Sets the thinnest caps that carry the strength limit of the category. Not available if the spar already has that size, or if no spar of this material and width is strong enough.],
+  ui[Now], [#ui[Holds]: the wing springs back. #ui[Stays bent]: the metal is stretched permanently. #ui[Breakage]: the spar breaks. During a test this follows the test.],
+  ui[Load on the wing], [Lift of the wing divided by the weight of the aircraft.],
+  ui[Tip rises], [Distance the tip moves from its unloaded position.],
+  ui[Highest stress], [Greatest stress in the spar.],
+  ui[Allowed load], [Load at which the stress reaches the allowed value. The wing does not stay bent at this load, or break at 1.5 times this load.],
+  ui[Breakage load], [Load at which the spar breaks.],
+  ui[Spar mass], [Mass of the caps on both sides. The mass of the aircraft does not include it separately.],
+  [Graph], [Stress along the wing now and at the strength limit, with the allowed stress and the stress at which the material breaks.],
+)
+
+The wing bends in the 3D editor and in the wind tunnel as the pitch and the airspeed change:
+
+- #ui[Bend] turns this on or off. The slider beside it draws the bend up to 5 times larger. The values do not change.
+- #ui[Stress colours] colours the wing by its stress while the #ui[Structure] tab is in front. The top of the scale is the stress at which the material breaks.
+
+In the 3D editor, the wing bends only while the #ui[Structure] tab is in front, and the handles are hidden. A wing that breaks is drawn as it is at that moment.
+
+#caution[Twisting, buckling, flutter and fatigue are not calculated. A real wing can fail in these ways at a lower load. Do not use these results to build an aircraft.]
 
 = Other panels
 These panels are hidden at first. Select them in the #ui[View] menu. They open as tabs beside #ui[Tests].
@@ -878,6 +951,53 @@ $ T = T_0 sigma^0.75 (1 - 0.75 M + 0.4 M^2) $
 
 For a propeller engine, 80% of the shaft power, multiplied by $sigma$, accelerates the air through the propeller disc. Thrust follows from momentum theory.
 
+== Balance and stability <sec-stability>
+#idx("Multhopp's method", "static margin")
+The pitching moment is the sum of the lift and drag of every wing strip at its distance from the reference point, the moment caused by the camber of each airfoil, and the moment of each body. The moment of a body is found with Multhopp's method,
+
+$ M = q integral pi / 2 w^2 beta thin d x $
+
+with $w$ the width of the body and $beta$ the angle of the air at that point, including the upwash ahead of the wing and the downwash behind it. The part of a body between the front and back edges of a wing is left out.
+
+The balance point is the centre of the estimated masses in @sec-mass. The load is 70% of the mass of the body. If the aircraft has a mass that was entered, every part except the engines is scaled to match it.
+
+The margin is the slope of the moment about the balance point against lift, below 75% of the maximum lift coefficient:
+
+$ "margin" = (x_"neutral" - x_"balance") / c = - (d C_m) / (d C_L) $
+
+$c$ is the mean chord of the wings. For the tail tilt, lift and moment are calculated with the tail 2° above and below its position. The tilt is then found at which the lift equals the weight and the moment is zero.
+
+== Flight envelope <sec-envelope-method>
+#idx("14 CFR")
+The load factor $n$ is lift divided by weight. The stall limit is the load at the maximum lift coefficient:
+
+$ n = L / W = (rho V^2 S C_(L "max")) / (2 W) = (V / V_"stall")^2 $
+
+The inverted side uses the greatest downward lift coefficient. The wing counts as stalled there once three quarters of it has stalled, if that comes first. With $n_"limit"$ the strength limit, the manoeuvring speed is
+
+$ V_A = V_"stall" sqrt(n_"limit") $
+
+Strength limits are those of 14 CFR 23.337 for normal and aerobatic aircraft and 14 CFR 25.337 for airliners. The maximum lift coefficient is that at the selected airspeed. Loads caused by gusts are not included.
+
+== Wing bending <sec-structure-method>
+#idx("beam", "materials")
+The right half of the wing is a beam of 80 segments, held at the centre line. Wings made of several pieces are joined into one beam. It carries the lift of every strip of the wing outside the body, less the weight of the wing and of the engines on it, multiplied by the load factor. The wing is taken as 10% of the mass of the aircraft.
+
+The stress $sigma$ in the caps and the curvature $kappa$ of the beam follow from the bending moment $M$:
+
+$ sigma = (M h) / I quad quad kappa = M / (E I) $
+
+$h$ is the distance from the middle of the spar to the outside of the cap, $I$ the second moment of area of the caps and $E$ the stiffness of the material. The shape is calculated for large bends, with the forces applied to the bent wing. The skin and the web of the spar are not included.
+
+The strength is found with the lift spread as it is at 70% of the maximum lift coefficient, and with the wing carrying the whole weight. The allowed stress is the lower of the yield stress and two thirds of the ultimate stress (14 CFR 23.303 and 23.305, 25.303 and 25.305).
+
+#grid-table((1.7in, 1.1in, 1fr, 1fr, 1fr), ([Material], [Stiffness], [Yield], [Ultimate], [Density]), reach: false, caption: [Materials],
+  [Aluminium 2024-T3], [72.4 GPa], [324 MPa], [441 MPa], [2,780 kg/m³],
+  [Carbon fibre laminate], [70 GPa], [None], [350 MPa], [1,600 kg/m³],
+  [Sitka spruce], [10.8 GPa], [None], [38.7 MPa], [450 kg/m³],
+  [Steel 4130], [200 GPa], [517 MPa], [655 MPa], [7,850 kg/m³],
+) <tab-materials>
+
 == Live air
 Live air is a lattice Boltzmann simulation (D3Q19) of the wing in a tunnel, with a regularized collision step. Air speed is raised gradually from rest. Only half of the wing is simulated when it is symmetrical.
 
@@ -892,6 +1012,7 @@ Results were compared with published wind tunnel measurements. Differences are r
   [Tapered wings, root thickness up to 16%], [Maximum +2%], [−11%],
   [Tapered wings, root thickness 18 to 24%], [Maximum +6 to +21%], [Low],
   [68 airfoils, thickness 9 to 15%], [Maximum −8%; slope +9%], [Not compared],
+  [Complete light aircraft], [Coefficient +0.02 to +0.28; maximum +21 to +35%], [−45 to −34%],
 ) <tab-validation>
 
 #fig(block(width: 68%, grid(columns: (1fr, 1fr), gutter: 12pt,
@@ -910,6 +1031,12 @@ Results were compared with published wind tunnel measurements. Differences are r
 
 The stall model was calibrated with data for the NACA 0012, 2412, 2415 and 4412 at Reynolds numbers of 3 to 9 million, and the effect of sweep follows DATCOM. Agreement in those two areas is not independent. All graphs and sources are on the validation page of the Aerowright website.
 
+The pitching moment at zero lift is −0.049 for the NACA 2412 and −0.099 for the NACA 4412. The measured values are −0.047 and −0.093. The aerodynamic centre of rectangular and slender triangular wings is within 5% of the chord of theory. The margin of two complete light aircraft is 2 to 3% of the chord too high. For a swept wing with 20 combinations of body and tail, the neutral point is within 2% of the chord on average and 8% at worst.
+
+The manoeuvring speed of the high-wing light plane template is 48 m/s. That of a Cessna 172S, corrected to the same mass, is 53 m/s.
+
+The bending of a beam is within 0.2% of the exact solution, up to a tip that moves 81% of its length. For a 0.55 m test wing with weights of 0.2 to 3 kg on its tip, the tip moves 8% too far on average and 4% too far at the largest bend, where it moves half of its length. Three airliners were rebuilt from their published size and compared with their factory tests. The tip of the Boeing 787-8 moves 6.0 m, against 7.6 m measured, that of the Airbus A380 7.4 m, against 7.4 m, and that of the Airbus A350 6.4 m, against more than 5 m. The spars of those aircraft are not published, so this only shows that the size of the bend is right.
+
 = Limitations <sec-limits>
 #idx("limitations", "compressibility", "delta wing")
 #grid-table((1.8in, 1fr), ([Subject], [Limitation]), caption: [Limitations],
@@ -919,11 +1046,13 @@ The stall model was calibrated with data for the NACA 0012, 2412, 2415 and 4412 
   [High speed], [Compressibility is not included. Drag is too low above about Mach 0.7, so the top speed of a fast jet is too high.],
   [Delta wings], [Vortex lift is not included. Lift at high pitch is too low.],
   [Flaps and slats], [Not included. The landing speed of an aircraft with flaps is lower than the stall speed given.],
-  [Controls and stability], [Control surfaces, trim and stability are not calculated. The pitching moment is given for reference.],
+  [Stability], [Calculated in pitch only. Stability from side to side is not calculated. The effect of the engines' thrust on the balance is not included.],
+  [Balance point], [As accurate as the estimate of the mass of each part.],
+  [Control surfaces], [Not included. The whole tail is tilted to trim the aircraft.],
   [Propeller wash], [The effect of the propeller on the wing is not included.],
   [Sideslip], [The air always comes from straight ahead.],
-  [Structure], [Strength and stiffness are not calculated. The mass is an estimate.],
-  [Complete aircraft], [Results have not been compared with measurements.],
+  [Structure], [Only the bending of the main wing is calculated. Twisting, buckling, flutter, fatigue, the tail and the body are not. The bend does not change the lift or drag. The mass is an estimate.],
+  [Complete aircraft], [Drag of a light aircraft is 34 to 45% too low and maximum lift 21 to 35% too high. Gaps, rivets, windows and cooling air are not included.],
 )
 
 = Troubleshooting <sec-trouble>
@@ -1039,6 +1168,7 @@ Best L/D is the highest ratio of lift to drag between 0 and 10° pitch, at steps
 #grid-table((1.7in, 1fr), ([Term], [Definition]), caption: [Terms],
   [Angle of attack], [Angle between the design and the oncoming air. Named pitch in Aerowright.],
   [Aspect ratio], [Span squared divided by wing area.],
+  [Balance point], [Point at which the mass of the aircraft is centred. Also called the centre of gravity.],
   [Camber], [Curvature of the airfoil's mean line.],
   [Chord], [Distance from the leading edge to the trailing edge.],
   [Coefficient], [A force divided by dynamic pressure and wing area. It allows designs of different size and speed to be compared.],
@@ -1046,13 +1176,22 @@ Best L/D is the highest ratio of lift to drag between 0 and 10° pitch, at steps
   [Downwash], [Downward motion of the air behind a wing that makes lift.],
   [Drag polar], [Relation between drag and lift coefficients.],
   [Induced drag], [Drag caused by the production of lift.],
+  [Load factor], [Lift divided by weight, in g.],
   [Mach number], [Airspeed divided by the speed of sound.],
   [Mean aerodynamic chord], [Average chord weighted by area.],
+  [Manoeuvring speed], [Airspeed below which a wing stalls before the strength limit is reached.],
+  [Margin], [Distance between the balance point and the neutral point, as a share of the mean chord. Also called the static margin.],
+  [Neutral point], [Point at which added lift acts when the pitch changes.],
   [Profile drag], [Drag from skin friction and pressure on the airfoils, bodies and engines.],
   [Reynolds number], [Ratio of inertia to viscosity in the flow. It increases with speed and size.],
   [Separation], [Departure of the flow from the surface.],
+  [Spar], [Beam inside a wing that carries its load.],
   [Stall], [Loss of lift caused by separation at high pitch.],
+  [Stress], [Force divided by the area of material that carries it.],
+  [Trim], [Setting of the tail at which the aircraft holds its pitch by itself.],
+  [Ultimate stress], [Stress at which a material breaks.],
   [Washout], [Twist that lowers the angle of the tip relative to the root.],
+  [Yield stress], [Stress above which a metal stays bent.],
 )
 
 #{

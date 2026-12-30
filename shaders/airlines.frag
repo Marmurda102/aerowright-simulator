@@ -9,7 +9,7 @@ uniform float uDot;      // the moving dots' radius [px]
 uniform float uSpacing;  // time between dots
 uniform float uPhase;    // how far they have moved on
 
-out vec4 fragColor;  // alpha = how much of the pixel is covered
+out vec4 fragColor;  // see-through where the line covers only part of the pixel
 
 void main() {
     float line = clamp(uLine + 0.5 - abs(vAt.y), 0.0, 1.0);

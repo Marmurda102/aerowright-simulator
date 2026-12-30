@@ -6,12 +6,12 @@
 namespace aw::lbm {
 namespace {
 
-constexpr GLuint kLocalSize = 64;  // must match local_size_x in lbm_step.comp
+constexpr GLuint kLocalSize = 64;  // the same as local_size_x in lbm_step.comp
 
 GLuint makeBuffer(const void* data, std::size_t bytes, std::size_t& total) {
     GLuint b = 0;
     glCreateBuffers(1, &b);
-    const std::size_t size = std::max<std::size_t>(bytes, 16);  // never bind an empty buffer
+    const std::size_t size = std::max<std::size_t>(bytes, 16);  // an empty one is not allowed
     glNamedBufferData(b, static_cast<GLsizeiptr>(size), nullptr, GL_DYNAMIC_DRAW);
     if (data && bytes) glNamedBufferSubData(b, 0, static_cast<GLsizeiptr>(bytes), data);
     total += size;
@@ -59,7 +59,7 @@ std::unique_ptr<LbmGpu> LbmGpu::create(const LbmDomain& domain, const std::files
     g->state_[0] = makeBuffer(h.data(), stateBytes, g->gpuBytes_);
     g->state_[1] = makeBuffer(h.data(), stateBytes, g->gpuBytes_);
 
-    // Flags packed 4 per 32-bit word.
+    // Four cells share one number.
     const auto& flags = domain.flags();
     std::vector<std::uint32_t> words((cells + 3) / 4, 0u);
     for (std::size_t c = 0; c < cells; ++c) words[c >> 2] |= static_cast<std::uint32_t>(flags[c]) << ((c & 3u) * 8u);
@@ -73,7 +73,7 @@ std::unique_ptr<LbmGpu> LbmGpu::create(const LbmDomain& domain, const std::files
     std::vector<float> zeros(g->boundaryCells_ * 3, 0.0f);
     g->force_ = makeBuffer(zeros.data(), zeros.size() * 4, g->gpuBytes_);
 
-    // Work groups: one invocation per cell, spread over rows if there are too many for one row.
+    // One piece of work for each cell, split over rows when there are too many for one.
     const auto groups = static_cast<GLuint>((cells + kLocalSize - 1) / kLocalSize);
     const auto maxX = static_cast<GLuint>(std::max(1, std::min(limits.maxWorkGroupsX, 32768)));
     g->groupsX_ = std::min(groups, maxX);
@@ -115,6 +115,8 @@ void LbmGpu::setInletScale(double scale) {
     program_.set("uInletScale", static_cast<float>(scale));
 }
 
+// Moves the air on. There are two copies of it: each step reads one, writes the other, and then
+// they swap.
 void LbmGpu::step(int count) {
     program_.use();
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, flags_);
@@ -132,6 +134,7 @@ void LbmGpu::step(int count) {
     }
 }
 
+// Adds up the push of the air on every cell next to the shape.
 glm::dvec3 LbmGpu::surfaceForce() {
     if (boundaryCells_ == 0) return glm::dvec3(0.0);
     glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
@@ -155,7 +158,7 @@ CellState LbmGpu::cell(int x, int y, int z) {
     }
     CellState s;
     s.density = 1.0 + rho1;
-    s.velocity = (j - 0.5 * config_.bodyForce) / s.density;  // see LbmCpu::cell
+    s.velocity = (j - 0.5 * config_.bodyForce) / s.density;  // the same as in LbmCpu::cell
     return s;
 }
 
@@ -170,7 +173,7 @@ bool LbmGpu::drawSlice(GLuint texture, int axis, int index, int mode, float scal
     slice_.set("uMode", mode);
     slice_.set("uScale", scale);
     slice_.set("uFillSolid", fillSolid ? 1 : 0);
-    // Velocity for the app's flow lines: only when asked and the last copy was collected.
+    // The speeds for the app's flow lines, only if it asked and has collected the last ones.
     const bool writeVel = keepVelocity_ && velFence_ == nullptr;
     slice_.set("uWriteVelocity", writeVel ? 1 : 0);
     if (!velBuffer_) {

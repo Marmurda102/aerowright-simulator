@@ -76,7 +76,7 @@ Part makePart(PartKind kind, const Part& mainWing) {
             p.engine.propDiameter = 0.15 * b;
             p.engine.length = 0.12 * b;
             p.engine.diameter = 0.05 * b;
-            p.engine.power = 100000.0 * std::pow(b / 11.0, 2.0);  // ~100 kW for an 11 m light plane
+            p.engine.power = 100000.0 * std::pow(b / 11.0, 2.0);  // about 100 kW for a light plane with an 11 m wing
             p.position = mainWing.position + glm::dvec3(-0.6 * c - p.engine.length, 0.0, 0.0);
             break;
     }
@@ -106,9 +106,8 @@ Project presetGlider() {
 }
 
 Project presetFlyingWing() {
-    // A rounded flying wing with one straight swept leading edge and a
-    // zig-zag trailing edge, made of three panels that taper at different
-    // rates (centre body, inner wing, outer wing).
+    // A flying wing with a straight front edge and a zig-zag back edge. It is made of three
+    // pieces: middle, inner and outer.
     Project p;
     p.name = "Flying wing";
     p.parts.clear();
@@ -151,9 +150,8 @@ glm::dvec3 pointOnBody(const Part& body, double alongShare, double heightShare) 
     return body.position + glm::dvec3(alongShare * body.body.length, 0.0, s.centreZ + heightShare * 0.5 * body.body.height * s.size);
 }
 
-// Where an engine hangs under a wing whose root leading edge is at `root`:
-// `share` of the way to the tip, its front 60% of its length ahead of the
-// wing's leading edge there, its top just under the wing.
+// Where an engine hangs under a wing: `share` of the way to the tip, mostly in front of the wing,
+// with its top just below it.
 glm::dvec3 underWing(const glm::dvec3& root, double halfSpan, double sweepDeg, double dihedralDeg, double share, double length, double diameter) {
     const double y = share * halfSpan;
     return root + glm::dvec3(y * std::tan(glm::radians(sweepDeg)) - 0.6 * length, y, y * std::tan(glm::radians(dihedralDeg)) - 0.75 * diameter);
@@ -164,9 +162,9 @@ glm::dvec3 jetSpot(const Part& wing, const Part& engine, double share) {
     if (half <= 1e-9 || L <= 0.0 || d <= 0.0) return wing.position;
     const auto poseAt = [&](double s) { return sectionPose(wing.wing, std::clamp(s, 0.0, 1.0), false, wing.position); };
     const SectionPose here = poseAt(share);
-    // The back of the engine reaches under the front of the wing, not past its thick part.
+    // The back of the engine goes under the front of the wing, but not past the thick part.
     const double front = here.leadingEdge.x + std::min(0.4 * L, 0.6 * here.chord) - L;
-    // As high as it goes with its casing under the wing's lower surface.
+    // As high as it can go under the wing.
     const BodyParams casing = nacelleShape(engine.engine);
     double top = 1e300;
     for (int j = -3; j <= 3; ++j) {
@@ -187,7 +185,7 @@ glm::dvec3 jetSpot(const Part& wing, const Part& engine, double share) {
         }
     }
     if (top > 1e299) top = here.leadingEdge.z - 0.5 * d;
-    // Set into the wing a little, so it reads as fixed to it, but never through the top.
+    // Push it into the wing a little, so it looks fixed to it, but never through the top.
     const double sink = std::min(0.06 * d, 0.35 * wing.airfoil.thickness * here.chord);
     return {front, wing.position.y + share * half, top + sink};
 }
@@ -195,18 +193,18 @@ glm::dvec3 jetSpot(const Part& wing, const Part& engine, double share) {
 double jetShare(const Project& project, const Part& wing, const Part& engine, double beyond) {
     const double half = wing.halfSpan(), d = engine.engine.diameter;
     if (half <= 1e-9) return -1.0;
-    // The middle of the wing's lift sits further in on a tapered wing. Jets hang
-    // at about 0.8 of that: a third of the way out on an airliner.
+    // On a wing that gets narrower, the lift sits further in. Jets hang a little inside that:
+    // about a third of the way out on an airliner.
     const double taper = std::clamp(wing.wing.tipChord / std::max(wing.wing.rootChord, 1e-9), 0.0, 1.0);
     double share = 0.8 * (1.0 + 2.0 * taper) / (3.0 * (1.0 + taper));
-    // A heavy engine bends the wing more on the ground and turns the plane more
-    // if it fails, so it goes further in.
+    // A heavy engine bends the wing more and turns the plane more if it fails, so it goes further
+    // in.
     if (project.mass > 0.0) {
         const double part = engineMass(engine.engine) / (0.5 * project.mass);
         share *= std::clamp(1.0 - (part - 0.06), 0.8, 1.05);
     }
     if (beyond > 0.0) share = std::max(share, beyond + std::max(0.26, 1.6 * d / half));
-    // Clear of the body, with 0.6 of the engine's width between them if the wing is long enough.
+    // Keep it away from the body, if the wing is long enough.
     double hull = 0.0;
     if (const Part* body = project.firstBody()) hull = std::max(0.0, body->position.y + 0.5 * body->body.width - wing.position.y);
     const double least = (hull + 0.6 * d) / half, clear = (hull + 1.1 * d) / half;
@@ -259,7 +257,7 @@ void fitJetsToWing(Project& project, int wingIndex) {
     updateMass(project);  // with this wing on
     const Part wing = project.parts[static_cast<std::size_t>(wingIndex)];
     const Part* body = project.firstBody();
-    // Hung from this wing, or standing clear of the body with no wing to hold them.
+    // Engines on this wing, or beside the body with no wing to hold them.
     std::vector<Part*> jets;
     for (Part& q : project.parts) {
         if (!q.isEngine() || q.engine.type != EngineType::Jet) continue;
@@ -283,13 +281,13 @@ void fitJetsToWing(Project& project, int wingIndex) {
 
 namespace {
 
-// Where an engine would sit under a wing `share` of the way out (no shift).
+// Where an engine would sit under the wing, `share` of the way out.
 glm::dvec3 engineSpot(const Part& wing, const Part& engine, double share) {
     if (engine.engine.type == EngineType::Jet) return jetSpot(wing, engine, share);
     return underWing(wing.position, wing.halfSpan(), wing.wing.sweep, wing.wing.dihedral, share, engine.engine.length, engine.engine.diameter);
 }
 
-// The wing this engine sits under, if any: sets mountedOn, mountShare and mountOffset.
+// Finds the wing this engine hangs under, if any.
 bool hangFromNearestWing(const Project& project, Part& engine) {
     engine.mountedOn = -1;
     double best = 1e300;
@@ -297,13 +295,12 @@ bool hangFromNearestWing(const Project& project, Part& engine) {
         const Part& w = project.parts[j];
         if (w.kind != PartKind::Wing || w.halfSpan() <= 1e-9) continue;
         const double share = (engine.position.y - w.position.y) / w.halfSpan();
-        // Out along the wing: an engine on the centre line belongs to the body (a nose propeller).
+        // How far out. An engine in the middle belongs to the body, like a propeller on the nose.
         if (share < 0.04 || share > 1.02) continue;
         const double sh = std::clamp(share, 0.0, 1.0);
         const glm::dvec3 offset = engine.position - engineSpot(w, engine, sh);
         const double chord = w.wing.rootChord + sh * (w.wing.tipChord - w.wing.rootChord);
-        // Close enough to count as hanging from it: within about a chord
-        // front to back and a casing's height up or down.
+        // Close enough to be hanging from it.
         if (std::abs(offset.x) > 0.6 * chord + 0.4 * engine.engine.length) continue;
         if (std::abs(offset.z) > std::max(1.2 * engine.engine.diameter, 0.35 * chord)) continue;
         const double d = glm::length(offset);
@@ -318,8 +315,7 @@ bool hangFromNearestWing(const Project& project, Part& engine) {
     return engine.mountedOn >= 0;
 }
 
-// The body this part sits on (its root, or an engine's front, within the
-// body's length and near its skin), if any.
+// Finds the body this part sits on, if any.
 void fixToBody(const Project& project, Part& part) {
     part.mountedOn = -1;
     for (std::size_t j = 0; j < project.parts.size(); ++j) {
@@ -357,15 +353,15 @@ bool syncMounts(Project& project) {
         const PartKind k = kindOf(q.mountedOn);
         return k == PartKind::Body || (q.isEngine() && k == PartKind::Wing);
     };
-    // Fix again whatever the user moved (or was never fixed).
+    // Fix the parts again that are new or were moved by hand.
     for (Part& q : project.parts) {
         if (q.isBody()) continue;
         if (validParent(q) && glm::length(q.position - q.placedAt) <= 1e-9) continue;
         if (q.isEngine() && hangFromNearestWing(project, q)) continue;
         fixToBody(project, q);
     }
-    // Put each part back in its place: first what sits on bodies, then the
-    // engines on wings (so they follow a wing that just moved with its body).
+    // Put every part back in its place: first the ones on bodies, then the engines on wings, so
+    // they follow a wing that has just moved.
     bool moved = false;
     for (int pass = 0; pass < 2; ++pass) {
         for (Part& q : project.parts) {
@@ -397,7 +393,7 @@ int pasteParts(Project& project, const std::vector<Part>& from) {
         return std::any_of(project.parts.begin(), project.parts.end(),
                            [&](const Part& q) { return q.kind == p.kind && glm::length(q.position - p.position) < 1e-6; });
     };
-    // Out of the way of what is there already. All of them move together.
+    // Keep out of the way of the parts that are there already. The copies all move together.
     glm::dvec3 step(0.0);
     if (added.size() == 1) {
         const Part& p = added.front();
@@ -410,13 +406,13 @@ int pasteParts(Project& project, const std::vector<Part>& from) {
     glm::dvec3 shift(0.0);
     if (project.empty() && project.kind == DesignKind::Airfoil) shift = -added.front().position;  // a wing on its own starts at the middle
     for (Part& p : added) p.position += shift;
-    // Every pair of parts can be in the way once. The limit also ends it when a part is
-    // so far away that a step is lost to rounding; then the copy stays where it is.
+    // Stop after a sensible number of tries.
     for (std::size_t tries = 0; tries < kMaxParts * kMaxParts && std::any_of(added.begin(), added.end(), taken); ++tries) {
         for (Part& p : added) p.position += step;
     }
     for (Part& p : added) {
-        // A whole design keeps its own parts together; a single part is fixed to whatever it now sits on (see syncMounts).
+        // A whole design keeps its own parts together. A single part is fixed to whatever it now
+        // sits on.
         const bool together = from.size() > 1 && p.mountedOn >= 0 && p.mountedOn < static_cast<int>(from.size());
         p.mountedOn = together ? place[static_cast<std::size_t>(p.mountedOn)] : -1;
         p.placedAt = p.position;
@@ -546,8 +542,8 @@ Project bodyDesign(const char* name, BodyParams b, const Tails& t, double speed)
     return p;
 }
 
-// Engines for the body templates. Under-wing engines are placed where the
-// body's wing will go (the wing itself is added by the user).
+// Engines for the ready-made bodies. They go where the wing will be, even though the user adds the
+// wing later.
 Part engineAt(const char* name, EngineType type, double length, double diameter, glm::dvec3 position, bool mirror) {
     Part e;
     e.name = name;
@@ -623,7 +619,7 @@ Project withPusherProp(Project p, double power, double propDiameter, double mass
     return p;
 }
 
-// A jet buried in the back of the body (its casing is the tail end).
+// A jet inside the back of the body.
 Project withTailJet(Project p, double thrust, double mass) {
     const Part& body = *p.firstBody();
     const BodySection end = bodySection(body.body, 1.0);
@@ -635,7 +631,7 @@ Project withTailJet(Project p, double thrust, double mass) {
     return p;
 }
 
-// Shorthand for a body's shape and where its wing goes.
+// A shorter way to write a body's shape.
 BodyParams shape(double length, double width, double height, double nose, double tail, double tailSize, double tailUp, double wingAt,
                  double wingHeight, double wingSpan, double wingSweep, double wingAspect) {
     BodyParams b;
@@ -674,45 +670,45 @@ const std::vector<DesignTemplate>& designTemplates() {
          [] {
              return withWingJets(bodyDesign("Airliner", shape(37.0, 3.9, 4.1, 0.10, 0.28, 0.08, 0.8, 0.34, -0.7, 34.0, 25.0, 9.5),
                                {14.0, 4.5, 1.6, 32.0, 7.5, 6.0, 2.0, 38.0}, 80.0), 120000.0, 4.5, 2.0, 65000.0);
-         }},
+         }, 0.50, StrengthClass::Airliner},
         {"Wide-body airliner", "A 63 m long-haul jet.", DesignKind::Airframe,
          [] {
              return withWingJets(bodyDesign("Wide-body airliner", shape(63.0, 6.2, 6.6, 0.09, 0.25, 0.07, 0.8, 0.33, -0.7, 61.0, 30.0, 9.0),
                                {21.0, 6.5, 2.2, 33.0, 10.0, 9.0, 3.0, 40.0}, 85.0), 340000.0, 6.5, 3.4, 230000.0);
-         }},
+         }, 0.49, StrengthClass::Airliner},
         {"Regional jet", "A small passenger jet with a T-tail.", DesignKind::Airframe,
          [] {
              Tails t{8.0, 2.4, 1.3, 28.0, 4.5, 4.2, 2.4, 40.0};
              t.tTail = true;
              return withRearJets(bodyDesign("Regional jet", shape(26.0, 2.7, 2.9, 0.10, 0.30, 0.10, 0.8, 0.36, -0.7, 24.0, 22.0, 8.5), t, 80.0), 60000.0, 3.5, 1.4, 36000.0);
-         }},
+         }, 0.44, StrengthClass::Airliner},
         {"Business jet", "A small private jet.", DesignKind::Airframe,
          [] {
              Tails t{6.5, 1.8, 0.9, 30.0, 3.0, 3.0, 1.4, 45.0};
              t.tTail = true;
              return withRearJets(bodyDesign("Business jet", shape(15.0, 1.9, 2.0, 0.16, 0.35, 0.10, 0.7, 0.40, -0.8, 14.0, 25.0, 7.5), t, 70.0), 20000.0, 2.6, 0.9, 11000.0);
-         }},
+         }, 0.57, StrengthClass::Airliner},
         {"Cargo plane", "A wide freight plane with a T-tail.", DesignKind::Airframe,
          [] {
              Tails t{16.0, 4.0, 2.0, 15.0, 7.0, 6.0, 3.0, 30.0};
              t.tTail = true;
              return withWingProps(bodyDesign("Cargo plane", shape(30.0, 4.2, 4.6, 0.12, 0.30, 0.18, 1.0, 0.36, 0.9, 40.0, 5.0, 10.0), t, 70.0), 3.4e6, 4.1, 4.0, 1.1, {0.20, 0.38}, 70000.0);
-         }},
+         }, 0.47, StrengthClass::Airliner},
         {"Light plane, high wing", "A four-seat plane. Its wing goes on top.", DesignKind::Airframe,
          [] {
              return withNoseProp(bodyDesign("Light plane, high wing", shape(8.3, 1.1, 1.35, 0.14, 0.50, 0.12, 0.7, 0.30, 1.0, 11.0, 0.0, 7.5),
                                {3.4, 1.2, 0.8, 5.0, 1.6, 1.5, 0.7, 35.0}, 55.0), 120000.0, 1.9, 1100.0);
-         }},
+         }, 0.38},
         {"Light plane, low wing", "A small plane. Its wing goes underneath.", DesignKind::Airframe,
          [] {
              return withNoseProp(bodyDesign("Light plane, low wing", shape(7.3, 1.15, 1.3, 0.15, 0.50, 0.12, 0.7, 0.30, -0.8, 10.7, 0.0, 7.3),
                                {3.9, 0.8, 0.8, 0.0, 1.4, 1.3, 0.6, 30.0}, 50.0), 135000.0, 1.9, 1150.0);
-         }},
+         }, 0.36},
         {"Aerobatic plane", "A small stunt plane.", DesignKind::Airframe,
          [] {
              return withNoseProp(bodyDesign("Aerobatic plane", shape(6.5, 1.0, 1.2, 0.20, 0.45, 0.12, 0.6, 0.30, -0.6, 7.5, 0.0, 5.5),
                                {3.0, 1.0, 0.7, 5.0, 1.3, 1.2, 0.7, 20.0}, 60.0), 250000.0, 2.0, 750.0);
-         }},
+         }, 0.50, StrengthClass::Aerobatic},
         {"Glider", "A slim glider with no engine.", DesignKind::Airframe,
          [] {
              Tails t{2.6, 0.65, 0.40, 5.0, 1.2, 1.0, 0.5, 20.0};
@@ -720,21 +716,21 @@ const std::vector<DesignTemplate>& designTemplates() {
              Project p = bodyDesign("Glider", shape(7.0, 0.65, 0.85, 0.12, 0.65, 0.25, 0.7, 0.30, 0.6, 15.0, 0.0, 20.0), t, 25.0);
              p.mass = 450.0;
              return p;
-         }},
+         }, 0.28, StrengthClass::Normal, WingMaterial::CarbonFibre},
         {"Drone", "A small drone with a V-tail.", DesignKind::Airframe,
          [] {
              Tails t{1.1, 0.30, 0.18, 20.0, 0.0, 0.0, 0.0, 0.0};
              t.vTail = true;
              return withPusherProp(bodyDesign("Drone", shape(2.2, 0.25, 0.25, 0.20, 0.45, 0.20, 0.5, 0.35, 0.5, 3.0, 0.0, 10.0), t, 25.0), 2000.0, 0.45, 15.0);
-         }},
+         }, 0.05, StrengthClass::Normal, WingMaterial::CarbonFibre},
         {"RC model", "A 1.1 m radio-control plane.", DesignKind::Airframe,
          [] {
              return withNoseProp(bodyDesign("RC model", shape(1.1, 0.12, 0.14, 0.15, 0.50, 0.15, 0.7, 0.28, 1.0, 1.4, 0.0, 6.5),
                                {0.45, 0.15, 0.12, 5.0, 0.18, 0.18, 0.10, 30.0}, 15.0), 400.0, 0.28, 1.6);
-         }},
+         }, 0.52, StrengthClass::Normal, WingMaterial::CarbonFibre},
         {"Flying wing", "One big wing, no body or tail.", DesignKind::Airframe,
-         [] { return airframe(presetFlyingWing()); }},
-        // New ones (they go at the end so the numbers above stay the same).
+         [] { return airframe(presetFlyingWing()); }, 0.06, StrengthClass::Normal, WingMaterial::CarbonFibre},
+        // New ones go at the end, so the numbers above stay the same.
         {"High-lift wing", "A thick, curved wing for low speeds.", DesignKind::Airfoil,
          [] { return wingOnly("High-lift wing", 1.4, 0.26, 0.20, 0.0, 2.0, -1.0, {0.04, 0.4, 0.15, true}, 12.0); }},
         {"Aerobatic wing", "The same shape top and bottom.", DesignKind::Airfoil,
@@ -745,26 +741,26 @@ const std::vector<DesignTemplate>& designTemplates() {
              t.tTail = true;
              return withWingProps(bodyDesign("Turboprop airliner", shape(27.0, 2.8, 2.9, 0.11, 0.30, 0.10, 0.85, 0.40, 0.9, 27.0, 3.0, 12.0), t, 70.0),
                                   2.0e6, 3.9, 4.0, 1.1, {0.30}, 22000.0);
-         }},
+         }, 0.46, StrengthClass::Airliner},
         {"Twin light plane", "A six-seat plane with two propellers.", DesignKind::Airframe,
          [] {
              return withWingProps(bodyDesign("Twin light plane", shape(8.7, 1.2, 1.3, 0.14, 0.48, 0.12, 0.7, 0.32, -0.8, 11.8, 0.0, 7.4),
                                              {4.0, 0.9, 0.8, 0.0, 1.6, 1.4, 0.7, 35.0}, 55.0),
                                   150000.0, 1.9, 1.8, 0.75, {0.28}, 2000.0);
-         }},
+         }, 0.31},
         {"Jet trainer", "A two-seat training jet.", DesignKind::Airframe,
          [] {
              return withTailJet(bodyDesign("Jet trainer", shape(12.0, 1.4, 1.7, 0.22, 0.32, 0.28, 0.6, 0.46, -0.4, 9.5, 28.0, 5.0),
                                            {4.6, 1.6, 0.7, 32.0, 2.3, 2.4, 0.9, 45.0}, 90.0),
                                 17000.0, 4700.0);
-         }},
+         }, 0.50, StrengthClass::Aerobatic},
         {"Long-endurance drone", "A long-range drone with a rear propeller.", DesignKind::Airframe,
          [] {
              Tails t{3.4, 0.8, 0.45, 15.0, 0.0, 0.0, 0.0, 0.0};
              t.vTail = true;
              return withPusherProp(bodyDesign("Long-endurance drone", shape(8.5, 0.8, 0.9, 0.18, 0.45, 0.25, 0.6, 0.40, 0.6, 17.0, 0.0, 19.0), t, 45.0),
                                    85000.0, 1.8, 1100.0);
-         }},
+         }, 0.18, StrengthClass::Normal, WingMaterial::CarbonFibre},
     };
     return kTemplates;
 }
@@ -775,8 +771,11 @@ Project makeDesign(int templateIndex) {
         Project p = t[static_cast<std::size_t>(templateIndex)].make();
         p.kind = t[static_cast<std::size_t>(templateIndex)].kind;
         if (p.kind == DesignKind::Airframe) setAutoMass(p, p.mass, true);
-        // An airspeed test that suits the design: from about a third of its
-        // speed to twice it (so an airliner isn't tested at 5-40 m/s).
+        p.loadAt = t[static_cast<std::size_t>(templateIndex)].loadAt;
+        p.strength = t[static_cast<std::size_t>(templateIndex)].strength;
+        p.spar.material = t[static_cast<std::size_t>(templateIndex)].material;
+        if (p.strength == StrengthClass::Airliner) p.spar.width = 0.40;  // a wide box, as airliners have
+        // A speed test that suits the design: from about a third of its normal speed to twice it.
         const double v = p.conditions.airspeed;
         if (v > 0.0) {
             p.tunnel.testFrom[1] = std::max(5.0, 5.0 * std::round(0.3 * v / 5.0));
@@ -809,8 +808,8 @@ void scalePart(Part& part, double sx, double sy, double sz) {
     }
     WingParams& w = part.wing;
     const double gamma = glm::radians(w.dihedral);
-    const double along = std::hypot(sy * std::cos(gamma), sz * std::sin(gamma));    // how much the span direction stretches
-    const double across = std::hypot(sy * std::sin(gamma), sz * std::cos(gamma));   // ... and the direction the wing is thick in
+    const double along = std::hypot(sy * std::cos(gamma), sz * std::sin(gamma));    // how much longer it gets along the wing
+    const double across = std::hypot(sy * std::sin(gamma), sz * std::cos(gamma));   // ... and through its thickness
     w.dihedral = glm::degrees(std::atan2(sz * std::sin(gamma), sy * std::cos(gamma)));
     w.sweep = glm::degrees(std::atan(std::tan(glm::radians(w.sweep)) * sx / along));
     w.span *= along;
@@ -867,7 +866,7 @@ ProjectResults evaluate(const Project& project) {
     if (project.hasLiftingPart()) {
         r.referenceArea = mainPart.mirror ? r.geometry.area : 0.5 * r.geometry.area;
     } else if (const Part* b = project.firstBody()) {
-        r.referenceArea = bodyFrontalArea(b->body);  // a body on its own: coefficients use its front area
+        r.referenceArea = bodyFrontalArea(b->body);  // a body alone is measured by its front area
         r.geometry.meanAeroChord = b->body.length;
     }
 

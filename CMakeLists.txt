@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(Aerowright
-    VERSION 1.0.2
+    VERSION 1.0.3
     DESCRIPTION "Wind tunnel simulator for airfoils and airframes"
     LANGUAGES C CXX)
 
@@ -45,6 +45,7 @@ add_library(aerowright_core STATIC
     src/solvers/lbm/WingTunnel.cpp
     src/solvers/aero/Airfoil2d.cpp
     src/solvers/aero/Vlm.cpp
+    src/solvers/structure/Beam.cpp
 )
 target_include_directories(aerowright_core PUBLIC src)
 target_link_libraries(aerowright_core PUBLIC glm::glm)
@@ -62,6 +63,9 @@ add_library(aerowright_project STATIC
     src/platform/Paths.cpp
     src/app/Autosave.cpp
     src/app/Mass.cpp
+    src/app/Balance.cpp
+    src/app/Envelope.cpp
+    src/app/Structure.cpp
     src/app/Project.cpp
     src/app/Aero.cpp
     src/app/TunnelTest.cpp
@@ -91,7 +95,7 @@ target_compile_options(aerowright_project PRIVATE
 if(AEROWRIGHT_BUILD_APP)
 configure_file(resources/Aerowright.rc.in ${CMAKE_CURRENT_BINARY_DIR}/generated/Aerowright.rc @ONLY)
 set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/generated/Aerowright.rc PROPERTIES
-    OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/resources/Aerowright.ico)
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/Aerowright.ico;${CMAKE_CURRENT_SOURCE_DIR}/resources/AerowrightTitle.ttf")
 
 add_executable(Aerowright WIN32
     src/main.cpp

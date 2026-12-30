@@ -35,7 +35,7 @@
 #include <windows.h>
 #include <shellapi.h>
 
-// Ask laptops with two GPUs to use the faster one.
+// Ask laptops with two graphics cards to use the faster one.
 extern "C" {
 __declspec(dllexport) unsigned long NvOptimusEnablement = 1;
 __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
@@ -44,7 +44,7 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 
 namespace {
 
-// Command-line arguments as UTF-8, so paths with any characters work.
+// Read the command line so that any letters work in file names.
 std::vector<std::string> arguments(int argc, char** argv) {
     std::vector<std::string> out;
 #ifdef _WIN32

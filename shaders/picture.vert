@@ -2,10 +2,10 @@
 // The tunnel's flat picture of the plane, and the wing on the home page.
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
-layout(location = 2) in float aPressure;  // pressure coefficient
+layout(location = 2) in float aPressure;  // pressure
 
 uniform mat4 uMvp;
-uniform mat4 uModel;  // to the space the lights are in
+uniform mat4 uModel;  // turns the model to face the lights
 
 out vec3 vPos;
 out vec3 vNormal;

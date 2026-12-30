@@ -5,8 +5,8 @@ in vec3 vWorldPos;
 uniform bool uUseVertexColor;
 uniform vec4 uColor;
 uniform vec3 uFadeCentre;
-uniform float uFadeRadius;  // 0 = no fade
-uniform vec4 uCut;          // section view: hides dot(xyz, position) > w (all 0 = off)
+uniform float uFadeRadius;  // how far the lines reach before they fade away (0 = never)
+uniform vec4 uCut;          // cuts the model open: hides one side of a plane (all 0 = off)
 
 out vec4 fragColor;
 

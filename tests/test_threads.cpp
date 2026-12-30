@@ -1,6 +1,5 @@
-// Timed tests work their samples out on a background thread. These check the
-// moments where that could go wrong: stopping, restarting, changing the design
-// or closing while the thread is still working.
+// Tests in the app work things out in the background. This checks the moments where that could go
+// wrong: stopping, starting again, changing the design or closing while it is still busy.
 
 #include <atomic>
 #include <chrono>
@@ -32,7 +31,7 @@ void startOn(aw::TunnelTest& test, aw::AeroModel& model, const aw::Project& p) {
     test.start(p, model.conditions(p, r), r.geometry.meanAeroChord);
 }
 
-// Plays a test to its end the way the app does, a frame at a time.
+// Plays a test to its end the way the app does, frame by frame.
 void play(aw::TunnelTest& test, const aw::AeroModel& model) {
     for (int k = 0; k < 6000 && test.running(); ++k) {
         test.advance(model, 1e9);
@@ -51,10 +50,10 @@ TEST_CASE("Restarting a timed test never mixes in the old design's numbers", "[t
     aw::TunnelTest test;
     for (int round = 0; round < 8; ++round) {
         startOn(test, model, sweepOf(0));
-        test.advance(model, 0.1);  // the thread is now busy with design 0
+        test.advance(model, 0.1);  // it is now busy with design 0
         std::this_thread::sleep_for(std::chrono::milliseconds(round));
         if (round % 2 == 0) test.stop();
-        startOn(test, model, sweepOf(1));  // same model object, new shape
+        startOn(test, model, sweepOf(1));  // the same model with a new shape
         play(test, model);
         REQUIRE_FALSE(test.running());
         REQUIRE(test.samples().size() == expected.samples().size());
@@ -74,7 +73,7 @@ TEST_CASE("Changing the design during a timed test leaves the test's numbers alo
     aw::TunnelTest test;
     startOn(test, model, sweepOf(0));
     test.advance(model, 0.0);
-    for (int k = 0; k < 6; ++k) model.prepare(sweepOf(k % 6));  // edits while it works
+    for (int k = 0; k < 6; ++k) model.prepare(sweepOf(k % 6));  // changes while it works
     play(test, model);
     REQUIRE(test.samples().size() == expected.samples().size());
     for (std::size_t i = 0; i < test.samples().size(); ++i) {
@@ -89,7 +88,7 @@ TEST_CASE("Closing a design while its timed test is working is safe", "[threads]
         startOn(*test, *model, sweepOf(round % 6));
         test->advance(*model, 0.0);
         std::this_thread::sleep_for(std::chrono::milliseconds(round % 4));
-        model.reset();  // both gone while the thread still has work
+        model.reset();  // both gone while there is still work
         test.reset();
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -113,7 +112,7 @@ TEST_CASE("The graphs' curve has the same numbers as a test, and stops when told
     aw::TunnelTest last;
     REQUIRE(curve.runCurve(model, stop, [&](const aw::TunnelTest& t) {
         sizes.push_back(t.samples().size());
-        // Every pass runs from end to end, in order.
+        // Every round goes from one end to the other, in order.
         CHECK(t.samples().front().angle == expected.samples().front().angle);
         CHECK(t.samples().back().angle == expected.samples().back().angle);
         for (std::size_t i = 1; i < t.samples().size(); ++i) CHECK(t.samples()[i].angle > t.samples()[i - 1].angle);

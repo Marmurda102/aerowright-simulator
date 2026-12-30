@@ -10,14 +10,14 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 
-// Boundary layer correlations ------------------------------------------------
+// The thin layer of slow air along the skin --------------------------------------
 
-// Thwaites / Cebeci-Bradshaw: shape factor H and shear l from lambda.
+// Measured rules for the smooth part of the layer (Thwaites, Cebeci and Bradshaw).
 double thwaitesH(double lam) {
     if (lam >= 0.0) return 2.61 - 3.75 * lam + 5.24 * lam * lam;
     return 2.088 + 0.0731 / (lam + 0.14);
 }
-// Head's method: H1 = G(H) and its inverse, and the entrainment F(H1).
+// Measured rules for the rough, turbulent part (Head).
 double headH1(double h) {
     if (h <= 1.6) return 3.3 + 0.8234 * std::pow(h - 1.1, -1.287);
     return 3.3 + 1.5501 * std::pow(h - 0.6778, -3.064);
@@ -29,20 +29,13 @@ double headH(double h1) {
 }
 double headF(double h1) { return 0.0306 * std::pow(std::max(h1 - 3.0, 1e-3), -0.6169); }
 
-// Lift lost to separation beyond the Kirchhoff formula. That formula keeps the
-// lift climbing on curved airfoils long after a real one has stalled (a real
-// NACA 4412 peaks near 14-15 degrees; without this ours was still rising at
-// 24), because it leaves out how the thick wake straightens the airfoil's
-// curve as the outer air sees it. Fitted to the measured lift curves of the
-// NACA 0012, 2412, 2415 and 4412 at Re 3 to 9 million in Abbott & von
-// Doenhoff, "Theory of Wing Sections" (1959), so it is a correction from
-// experiments, not a prediction:
-//   - every airfoil: a drop once the air has left the rear quarter;
-//   - curved (camberLift = its lift at zero degrees) and thick ones: a loss
-//     that builds up as the separation creeps forward from the trailing edge.
-// f is the share of the chord still attached. At model-aircraft Reynolds
-// numbers the boundary layer alone already stalls a gently curved airfoil on
-// time, so it fades out there (to half for strongly curved ones).
+// Extra lift lost in a stall. The basic stall formula lets curved airfoils keep climbing long
+// after a real one has stalled: a real NACA 4412 peaks near 15 degrees, ours was still rising at
+// 24.
+// This part is fitted to real measurements of the NACA 0012, 2412, 2415 and 4412 (Abbott and von
+// Doenhoff, 1959), so it is a correction and not a prediction.
+// f is how much of the airfoil the air still follows, from the front. At the low speeds of model
+// aircraft the correction fades out, because the stall already comes at the right time.
 double smoothStep(double e0, double e1, double x) {
     const double t = std::clamp((x - e0) / (e1 - e0), 0.0, 1.0);
     return t * t * (3.0 - 2.0 * t);
@@ -55,7 +48,8 @@ double stallLoss(double f, double cl, double camberLift, double thickness, doubl
     const double shifted = f - 0.3 * creeping;
     const double drop = 0.23 * (1.0 - smoothStep(0.42, 0.80, shifted));
     const double byRe = std::max(smoothStep(5.5, 6.3, std::log10(std::max(re, 1.0))), std::min(0.5, 4.5 * curve));
-    // Fully separated (f near 0) the Kirchhoff formula is right again: a flat plate.
+    // When the air has let go completely, the airfoil acts like a flat plate and the basic formula
+    // is right again.
     return (creeping + drop) * byRe * smoothStep(0.02, 0.25, f);
 }
 
@@ -63,17 +57,17 @@ constexpr double kTurbulentSeparationH = 2.0;
 constexpr double kLaminarSeparationLambda = -0.09;
 
 struct Station {
-    double s = 0.0;   // distance from the stagnation point
-    double ue = 0.0;  // edge speed
-    double x = 0.0;   // x/c of the point
+    double s = 0.0;   // distance along the skin from where the air splits
+    double ue = 0.0;  // speed of the air just outside the layer
+    double x = 0.0;   // how far back
     int panel = 0;
 };
 
 struct SideResult {
-    double theta = 0.0, h = 2.0, ue = 1.0;  // at the trailing edge (or where the flow left)
+    double theta = 0.0, h = 2.0, ue = 1.0;  // the layer where it leaves the airfoil
     double transition = 1.0, separation = 1.0;
-    std::vector<double> dstar;  // displacement thickness per station
-    int separatedFrom = -1;     // station index (or -1)
+    std::vector<double> dstar;  // how far the layer pushes the air away, at each point
+    int separatedFrom = -1;     // the point where the air lets go (-1 = it doesn't)
 };
 
 SideResult march(const std::vector<Station>& st, double re) {
@@ -87,8 +81,8 @@ SideResult march(const std::vector<Station>& st, double re) {
         return ds > 1e-12 ? (st[b].ue - st[a].ue) / ds : 0.0;
     };
 
-    // Laminar (Thwaites), from the stagnation point.
-    double integral = std::pow(st[0].ue, 5) * st[0].s / 6.0;  // Ue rises linearly from 0 at the stagnation point
+    // The smooth part, starting where the air splits at the front.
+    double integral = std::pow(st[0].ue, 5) * st[0].s / 6.0;  // the speed grows evenly from 0 there
     double theta = 0.0, h = 2.6;
     int i = 0;
     bool turbulent = false;
@@ -116,7 +110,7 @@ SideResult march(const std::vector<Station>& st, double re) {
         return r;
     }
 
-    // Turbulent (Head), RK2 with sub-steps between stations.
+    // The turbulent part, in small steps.
     h = 1.4;
     double h1 = headH1(h);
     const auto rates = [&](double th, double hh1, double ue, double dUe, double& dTh, double& dH1) {
@@ -146,10 +140,8 @@ SideResult march(const std::vector<Station>& st, double re) {
         if (h >= kTurbulentSeparationH) {
             r.separation = st[i + 1].x;
             r.separatedFrom = i + 1;
-            // Drag is taken here (the dead air behind adds pressure drag, see
-            // Kirchhoff below). The separated layer still thickens with the
-            // slowing flow, and that thickness pushes the outer flow away from
-            // the surface: no skin friction, shape held.
+            // The air lets go here. The layer keeps growing and pushing the outer air away, but it
+            // no longer rubs on the skin. The drag of the dead air behind is added later.
             r.theta = theta;
             r.h = h;
             r.ue = st[i + 1].ue;
@@ -157,8 +149,8 @@ SideResult march(const std::vector<Station>& st, double re) {
             for (int j = i + 1; j + 1 < n; ++j) {
                 const double ds2 = st[j + 1].s - st[j].s;
                 const double ueA = std::max(st[j].ue, 0.05), ueB = std::max(st[j + 1].ue, 0.05);
-                th *= std::pow(ueA / ueB, h + 2.0);  // d(theta)/ds = -(H+2) theta/Ue dUe/ds, solved exactly over the step
-                th = std::min(th, 0.05 + theta);    // a wake can't get thicker than a few % of chord per step
+                th *= std::pow(ueA / ueB, h + 2.0);  // how the layer grows as the air slows down
+                th = std::min(th, 0.05 + theta);    // but it can't grow by more than a few % of the chord in one step
                 (void)ds2;
                 r.dstar[static_cast<std::size_t>(j + 1)] = h * th;
             }
@@ -188,14 +180,15 @@ PanelAirfoil::PanelAirfoil(const std::vector<glm::dvec2>& outline) : nodes_(outl
         const double l = glm::length(b - a);
         len_[j] = l;
         t_[j] = l > 0.0 ? (b - a) / l : glm::dvec2(1.0, 0.0);
-        n_[j] = glm::dvec2(t_[j].y, -t_[j].x);  // outward for this (counterclockwise) order
+        n_[j] = glm::dvec2(t_[j].y, -t_[j].x);  // points outwards
         mid_[j] = 0.5 * (a + b);
         arc_[j] = arc + 0.5 * l;
         arc += l;
     }
 
-    // Unknowns: sigma_0..sigma_{n-1}, gamma. Rows: no flow through each panel,
-    // then the Kutta condition (equal speeds leaving the trailing edge).
+    // What we solve for: a strength for every panel, and one spin for the whole airfoil. The
+    // rules: no air goes through the skin, and it leaves the back edge smoothly (the Kutta
+    // condition).
     const int m = n + 1;
     std::vector<double> a(static_cast<std::size_t>(m) * m, 0.0);
     atSource_.assign(static_cast<std::size_t>(n) * n, 0.0);
@@ -218,14 +211,12 @@ PanelAirfoil::PanelAirfoil(const std::vector<glm::dvec2>& outline) : nodes_(outl
     lu_.factor(std::move(a), m);
 
     camberLift_ = solveInviscid(0.0).cl;
-    // The outline runs from the trailing edge over the top and back underneath
-    // with as many points each side, so opposite points sit across from each other.
+    // Both sides have the same number of points, so each one has a partner straight across.
     for (std::size_t i = 0, j = nodes_.size() - 1; i < j; ++i, --j) thickness_ = std::max(thickness_, glm::length(nodes_[i] - nodes_[j]));
 }
 
 PanelAirfoil::Influence PanelAirfoil::influence(int j, glm::dvec2 p, bool self) const {
-    // Unit-strength source and (counterclockwise) vortex spread evenly along
-    // panel j, in the panel's own frame, then turned to x-y.
+    // How one panel pushes the air around it: straight outwards (source) and in a circle (vortex).
     const glm::dvec2 d = p - nodes_[static_cast<std::size_t>(j)];
     const double l = len_[static_cast<std::size_t>(j)];
     const glm::dvec2 t = t_[static_cast<std::size_t>(j)], nn = n_[static_cast<std::size_t>(j)];
@@ -238,7 +229,7 @@ PanelAirfoil::Influence PanelAirfoil::influence(int j, glm::dvec2 p, bool self) 
     }
     Influence f;
     f.source = us * t + ws * nn;
-    f.vortex = -ws * t + us * nn;  // the source field turned a quarter turn
+    f.vortex = -ws * t + us * nn;  // the same push, turned by 90 degrees
     return f;
 }
 
@@ -275,10 +266,10 @@ void PanelAirfoil::forces(const PanelSolution& s, const std::vector<double>& vt,
         const glm::dvec2 df = -cp * len_[static_cast<std::size_t>(i)] * n_[i];
         force += df;
         const glm::dvec2 r = mid_[i] - glm::dvec2(0.25, 0.0);
-        moment += r.x * df.y - r.y * df.x;  // counterclockwise positive
+        moment += r.x * df.y - r.y * df.x;
     }
     cl = glm::dot(force, glm::dvec2(-std::sin(s.alpha), std::cos(s.alpha)));
-    cm = -moment;  // nose-up positive (clockwise in this view: the leading edge on the left rises)
+    cm = -moment;  // nose up is positive
 }
 
 SectionResult PanelAirfoil::solveInviscid(double alphaDeg, PanelSolution* solution) const {
@@ -297,11 +288,9 @@ SectionResult PanelAirfoil::solve(double alphaDeg, double reynolds, PanelSolutio
     if (!valid()) return r;
     const int n = n_panels_;
     const double alpha = alphaDeg * kPi / 180.0;
-    // Above a few million the stall hardly moves with Reynolds number in real
-    // tests (Abbott & von Doenhoff: NACA 2412 peaks near 16 degrees from
-    // Re 3 to 9 million), but the boundary-layer march keeps putting it off,
-    // so it runs at most at kStallReynolds. The skin-friction drag is then
-    // scaled down to the real Reynolds number (turbulent friction ~ Re^-0.2).
+    // In real tests, the stall hardly changes above a few million Reynolds, but our layer keeps
+    // delaying it. So the layer stops at kStallReynolds, and the friction is then scaled to the
+    // real speed.
     constexpr double kStallReynolds = 4.0e6;
     const double reActual = std::max(reynolds, 1e3);
     const double re = std::min(reActual, kStallReynolds);
@@ -316,8 +305,7 @@ SectionResult PanelAirfoil::solve(double alphaDeg, double reynolds, PanelSolutio
         vt = tangential(s);
         if (pass == 0) forces(s, vt, r.clInviscid, r.cm);
 
-        // Stagnation point: where the surface speed changes sign (upper side
-        // flows against the panel direction, lower side with it).
+        // Find where the air splits at the front: some goes over the top, the rest underneath.
         int k = 0;
         for (int i = 0; i + 1 < n; ++i) {
             if (vt[static_cast<std::size_t>(i)] < 0.0 && vt[static_cast<std::size_t>(i + 1)] >= 0.0) k = i;
@@ -338,8 +326,8 @@ SectionResult PanelAirfoil::solve(double alphaDeg, double reynolds, PanelSolutio
         lower = march(lo, re);
         if (pass == kCouplingPasses) break;
 
-        // Blowing that stands in for the boundary layer pushing the flow out:
-        // d(Ue delta*)/ds.
+        // The layer pushes the outer air away from the skin. Blowing a little air out of the skin
+        // has the same effect.
         std::vector<double> next(static_cast<std::size_t>(n), 0.0);
         const auto blow = [&](const std::vector<Station>& st, const SideResult& sr) {
             double mPrev = 0.0, sPrev = 0.0;
@@ -359,15 +347,15 @@ SectionResult PanelAirfoil::solve(double alphaDeg, double reynolds, PanelSolutio
     double clAttached = 0.0, cm = 0.0;
     forces(s, vt, clAttached, cm);
 
-    // Drag of each surface's boundary layer, carried to far downstream (Squire-Young).
+    // The drag each side leaves behind it (Squire and Young's formula).
     const auto squireYoung = [](const SideResult& sr) {
         const double h = std::clamp(sr.h, 1.3, 2.5);
         return 2.0 * sr.theta * std::pow(std::max(sr.ue, 0.0), 0.5 * (h + 5.0));
     };
     const double cdBoundaryLayer = frictionScale * (squireYoung(upper) + squireYoung(lower));
 
-    // Separated wake (Kirchhoff): only part of the chord carries attached-flow
-    // pressure; the rest is dead air. Same model as Beddoes-Leishman's static f.
+    // In a stall, only the front part still pulls on the wing. The rest sits in dead air
+    // (Kirchhoff's model).
     r.separationUpper = upper.separation;
     r.separationLower = lower.separation;
     r.transitionUpper = upper.transition;

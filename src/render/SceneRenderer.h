@@ -1,8 +1,9 @@
 #pragma once
-// Draws the 3D scene: tunnel floor grid, axis marker, wind arrow, and the
-// model (shaded surfaces with dark outline edges, CAD style).
+// Draws the 3D view: the grid on the floor, the axes, the wind arrow and the design with its dark
+// outline.
 
 #include <filesystem>
+#include <vector>
 
 #include <glad/gl.h>
 #include <glm/mat4x4.hpp>
@@ -30,7 +31,7 @@ enum class DrawStyle { ShadedEdges, Shaded, HiddenRemoved, Wireframe };
 
 struct SceneOptions {
     DrawStyle style = DrawStyle::ShadedEdges;
-    bool highQuality = true;  // smoother edges (8 samples a pixel instead of 4)
+    bool highQuality = true;  // smoother edges
     bool section = false;     // cut open along the length, the near side taken away
     float sectionAt = 0.0f;   // where: -1 = left tip, 0 = the middle, 1 = right tip
     bool showGrid = true;
@@ -46,9 +47,10 @@ public:
     SceneRenderer& operator=(const SceneRenderer&) = delete;
 
     bool init(const std::filesystem::path& shaderDir);
-    void setMesh(const Mesh& mesh);
-    // floorZ: height of the tunnel floor grid [m]. modelSize: overall model size [m] (scales the wind arrows).
-    // halfWidth: from the middle to a wing tip [m] (for the section view).
+    // stress: for each point, how close it is to breaking (below 0 = plain).
+    void setMesh(const Mesh& mesh, const std::vector<float>* stress = nullptr);
+    // floorZ: height of the grid [m]. modelSize: size of the design [m], for the arrows.
+    // halfWidth: from the middle to a wing tip [m].
     void render(const OrbitCamera& camera, int width, int height, const glm::mat4& model, float floorZ, float modelSize,
                 float halfWidth, const SceneStyle& style, const SceneOptions& options);
 
@@ -57,7 +59,7 @@ private:
         GLuint vao = 0, vbo = 0;
         GLsizei count = 0;
     };
-    void uploadLines(LineBuffer& buffer, const std::vector<float>& data);  // x y z r g b a per vertex
+    void uploadLines(LineBuffer& buffer, const std::vector<float>& data);  // each point is x y z and a colour
     void buildGrid(const SceneStyle& style);
     void buildAxes();
     void buildWindArrow(const SceneStyle& style);

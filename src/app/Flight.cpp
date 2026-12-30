@@ -20,12 +20,12 @@ double engineThrust(const EngineParams& engine, double speed, double density, do
     speed = std::max(speed, 0.0);
     if (e.type == EngineType::Jet) {
         const double mach = speed / std::max(speedOfSound, 1.0);
-        // A modern big-fan jet loses about a quarter of its thrust by Mach 0.45.
+        // A modern jet engine loses about a quarter of its thrust by Mach 0.45.
         return e.thrust * std::pow(sigma, 0.75) * std::max(0.0, 1.0 - 0.75 * mach + 0.4 * mach * mach);
     }
-    // Propeller: power P = T (V + v), with v the extra speed the disc gives the
-    // air, v = (-V + sqrt(V^2 + 2T / (rho A))) / 2. Solved for T.
-    const double power = 0.8 * e.power * sigma;  // 80% of the shaft power becomes thrust power; less in thin air
+    // A propeller pushes air back, and the engine's power sets how much. The faster the plane
+    // goes, the less thrust it gives. (momentum theory)
+    const double power = 0.8 * e.power * sigma;  // 80% of the engine's power is used; thin air gives less
     const double area = kPi * 0.25 * e.propDiameter * e.propDiameter;
     const double rho = std::max(density, 1e-6);
     const auto powerFor = [&](double t) {
@@ -59,10 +59,9 @@ double totalThrust(const Project& project, double speed, double density, double 
 DragPolar computePolar(const AeroModel& model, const aero::FlowConditions& flow) {
     DragPolar polar;
     polar.referenceArea = flow.referenceArea;
-    struct Point {
-        double alpha, cl, cd;
-    };
-    std::vector<Point> pts;
+    polar.referenceChord = flow.referenceChord;
+    polar.momentPoint = flow.referencePoint;
+    std::vector<PolarPoint> pts;
     double best = -1e9;
     int falling = 0;
     for (double a = -4.0; a <= 24.0; a += 1.0) {
@@ -70,7 +69,7 @@ DragPolar computePolar(const AeroModel& model, const aero::FlowConditions& flow)
         f.alphaDeg = a;
         const aero::AeroResult r = model.solve(f);
         if (!r.ok) return polar;
-        pts.push_back({a, r.cl, r.cd});
+        pts.push_back({a, r.cl, r.cd, r.cm});
         if (r.cl > best) {
             best = r.cl;
             falling = 0;
@@ -80,9 +79,25 @@ DragPolar computePolar(const AeroModel& model, const aero::FlowConditions& flow)
     }
     if (pts.size() < 5 || best <= 0.0) return polar;
     polar.clMax = best;
-    // Straight-line fits over the smooth-flow part (lift below 75% of its most).
+    const PolarPoint& typical = *std::min_element(pts.begin(), pts.end(), [&](const PolarPoint& a, const PolarPoint& b) {
+        return std::abs(a.cl - 0.7 * best) < std::abs(b.cl - 0.7 * best);
+    });
+    {
+        aero::FlowConditions f = flow;
+        f.alphaDeg = typical.alpha;
+        polar.wingLoad = model.solve(f);
+        for (aero::StripResult& s : polar.wingLoad.strips) s.flow = {};  // only for drawing, and large
+    }
+    for (double a = -8.0; a < -4.5; a += 2.0) {  // fast flight: only for the balance
+        aero::FlowConditions f = flow;
+        f.alphaDeg = a;
+        const aero::AeroResult r = model.solve(f);
+        if (r.ok) polar.points.push_back({a, r.cl, r.cd, r.cm});
+    }
+    polar.points.insert(polar.points.end(), pts.begin(), pts.end());
+    // Fit simple curves to the part before the stall.
     double n = 0, sa = 0, sl = 0, saa = 0, sal = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
-    for (const Point& p : pts) {
+    for (const PolarPoint& p : pts) {
         if (p.cl > 0.75 * best) continue;
         n += 1.0;
         sa += p.alpha;
@@ -103,6 +118,35 @@ DragPolar computePolar(const AeroModel& model, const aero::FlowConditions& flow)
     polar.cd0 = std::max((sy - polar.k * sx) / n, 1e-5);
     polar.ok = polar.clPerDeg > 1e-4;
     return polar;
+}
+
+void addLowestLift(DragPolar& polar, const AeroModel& model, const aero::FlowConditions& flow) {
+    polar.clMin = polar.alphaMin = 0.0;
+    if (!polar.ok) return;
+    double stalled = 0.0;
+    const auto lower = [&](double alpha) {
+        aero::FlowConditions f = flow;
+        f.alphaDeg = alpha;
+        const aero::AeroResult r = model.solve(f);
+        if (!r.ok) return false;
+        stalled = r.stalledShare;
+        if (r.cl >= polar.clMin) return false;
+        polar.clMin = r.cl;
+        polar.alphaMin = alpha;
+        return true;
+    };
+    // Go two steps past the most lift, or until three quarters of the wing has stalled. Some
+    // twisted wings still gain a little lift after that.
+    int rising = 0;
+    for (double a = -6.0; a >= -30.0 && rising < 2; a -= 2.0) {
+        rising = lower(a) || polar.clMin == 0.0 ? 0 : rising + 1;
+        if (stalled >= 0.75) return;
+    }
+    const double best = polar.alphaMin;
+    if (best < 0.0) {
+        lower(best - 1.0);
+        lower(best + 1.0);
+    }
 }
 
 FlightNumbers flightNumbers(const Project& project, const DragPolar& polar, double speed, double density, double speedOfSound) {
@@ -133,7 +177,7 @@ FlightNumbers flightNumbers(const Project& project, const DragPolar& polar, doub
     f.bestGlide = clBest / (polar.cd0 + polar.k * clBest * clBest);
     f.bestGlideSpeed = std::sqrt(2.0 * f.weight / (density * s * clBest));
     f.sinkRate = f.bestGlideSpeed / f.bestGlide;
-    // Top speed and best climb: scan from the stall speed to Mach 0.85.
+    // Look for the top speed and the best climb, from the stall speed up to Mach 0.85.
     if (f.hasEngines) {
         const double vMax = 0.85 * speedOfSound;
         double lastOk = -1.0;

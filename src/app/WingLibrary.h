@@ -1,7 +1,6 @@
 #pragma once
-// "My wings": wings saved on this computer so they can move between the
-// Airfoil section (design and test a wing) and the Airframe section (build a
-// plane with it). Each wing is one small file in a folder.
+// "My wings": wings saved on this computer. Design one in the Airfoil section, then put it on a
+// plane in the Airframe section. Each wing is a small file.
 
 #include <filesystem>
 #include <string>
@@ -18,11 +17,11 @@ struct SavedWing {
 
 // The wings in a folder, sorted by name (empty if the folder doesn't exist).
 std::vector<SavedWing> listSavedWings(const std::filesystem::path& folder);
-// Saves a wing (its position is not kept); returns the file, or empty with error set.
+// Saves a wing. Gives back the file, or nothing and an `error`.
 std::filesystem::path saveWing(const std::filesystem::path& folder, const Part& wing, std::string& error);
 bool loadWing(const std::filesystem::path& file, Part& out, std::string& error);
 
-// A new Airfoil-section design holding just this wing, at the origin, to test it.
+// A new design with only this wing, for testing it.
 Project designForWing(const Part& wing, const TestConditions& conditions);
 
 }  // namespace aw

@@ -39,10 +39,9 @@ TEST_CASE("Wing mesh has the right size and outward normals", "[wing]") {
         maxX = std::max(maxX, v.x);
     }
     CHECK(maxY - minY == Approx(1.2f));
-    CHECK(maxX == Approx(0.25f));  // root trailing edge
+    CHECK(maxX == Approx(0.25f));  // the back edge
 
-    // Every triangle's winding agrees with the stored normals, which must point
-    // away from the inside of the wing.
+    // Every triangle must face away from the inside of the wing.
     int bad = 0;
     for (std::size_t t = 0; t < mesh.indices.size(); t += 3) {
         const auto& a = mesh.positions[mesh.indices[t]];
@@ -55,7 +54,7 @@ TEST_CASE("Wing mesh has the right size and outward normals", "[wing]") {
     }
     CHECK(bad == 0);
 
-    // A vertex on the upper surface at mid-chord must face up.
+    // A point on top of the wing must face up.
     const int perStation = static_cast<int>(airfoil.size());
     const int rootStation = p.spanStations / 2;
     const auto& upperMid = mesh.normals[rootStation * perStation + 10];

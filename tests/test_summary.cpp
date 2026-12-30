@@ -1,4 +1,4 @@
-// The tunnel's plain-words summaries and the whole-plane flow lines.
+// Checks the sentences about the results, and the air lines around the plane.
 
 #include <cmath>
 #include <map>
@@ -122,7 +122,7 @@ TEST_CASE("The 3D sheet of air parts at the wing's front edge", "[flowlines]") {
         const auto result = model.solve(model.conditions(p, aw::evaluate(p)));
         const auto lines = aw::tunnelFlowLines(p, aw::liftingVortices(result), alpha, aw::TunnelView::Sheet3d);
         const double a = glm::radians(alpha);
-        const auto height = [&](const glm::dvec3& q) { return -q.x * std::sin(a) + q.z * std::cos(a); };  // above the wind
+        const auto height = [&](const glm::dvec3& q) { return -q.x * std::sin(a) + q.z * std::cos(a); };  // how high above the wind
         std::map<int, std::vector<const aw::FlowLine*>> rakes;
         for (const auto& line : lines) {
             REQUIRE(line.points.size() > 20);
@@ -133,14 +133,14 @@ TEST_CASE("The 3D sheet of air parts at the wing's front edge", "[flowlines]") {
         }
         CHECK(rakes.size() == 38);
 
-        // Two thirds of the sheet is as wide as the wing, so most lines part.
+        // Two thirds of the lines are as wide as the wing, so most of them split.
         int parted = 0, topFirst = 0, pushedDown = 0;
         for (const auto& [rake, pair] : rakes) {
             if (pair.size() < 2) continue;
             ++parted;
             const aw::FlowLine &over = *pair[0], &under = *pair[1];
             const glm::dvec3 front = under.points.front();
-            // Part way along the wing one is above the other, and the top one gets there first.
+            // On the wing, one half is above the other, and the top one gets there first.
             const auto when = [&](const aw::FlowLine& line, double x) {
                 for (std::size_t k = 0; k < line.points.size(); ++k) {
                     if (line.points[k].x >= x) return std::pair{line.time[k], line.points[k]};
@@ -166,7 +166,7 @@ TEST_CASE("The 3D sheet of air parts at the wing's front edge", "[flowlines]") {
         CHECK(topFirst > 0.8 * parted);
         CHECK(pushedDown > parted / 2);
 
-        // No line runs through a wing's skin.
+        // No line goes through the wing.
         int inside = 0;
         for (const aw::Part& part : p.parts) {
             if (part.kind != aw::PartKind::Wing) continue;
@@ -239,7 +239,7 @@ TEST_CASE("Flow lines go around the whole plane", "[flowlines]") {
         // Each line starts ahead of the nose and ends behind the tail.
         CHECK(line.points.front().x < body->position.x);
         CHECK(line.points.back().x > body->position.x + body->body.length);
-        // ...and never runs through the body.
+        // ... and never goes through the body.
         for (const glm::dvec3& q : line.points) {
             const double t = (q.x - body->position.x) / body->body.length;
             if (t <= 0.02 || t >= 0.98) continue;
@@ -250,7 +250,7 @@ TEST_CASE("Flow lines go around the whole plane", "[flowlines]") {
         }
         for (float k : line.turn) goingDown += k < -0.5f ? 1 : 0;
     }
-    CHECK(goingDown > 0);  // some air is coloured as pushed down
+    CHECK(goingDown > 0);  // some of the air is shown going down
 
     // Every other view has neat lines too.
     for (aw::TunnelView view : {aw::TunnelView::RightSide, aw::TunnelView::Top, aw::TunnelView::Bottom}) {
@@ -258,8 +258,7 @@ TEST_CASE("Flow lines go around the whole plane", "[flowlines]") {
         CHECK(other.size() >= 20);
         for (const auto& line : other) CHECK(line.turn.size() + 1 == line.points.size());
     }
-    // A bigger angle turns the air down harder behind the wing; and the
-    // dots' timing goes with every point.
+    // More pitch turns the air down harder behind the wing. Every point also has its time.
     const auto downwash = [&](double angle) {
         const auto ls = aw::tunnelFlowLines(p, vortices, angle, aw::TunnelView::LeftSide);
         double sum = 0.0;
@@ -280,10 +279,10 @@ TEST_CASE("Flow lines go around the whole plane", "[flowlines]") {
         for (const auto& line : aw::tunnelFlowLines(steep, steepVortices, 10.0, aw::TunnelView::LeftSide))
             for (std::size_t k = 0; k < line.turn.size(); ++k)
                 if (line.points[k].x > p.main().position.x + 2.0 * p.main().wing.rootChord) sum += line.turn[k];
-        CHECK(sum < 1.25 * downwash(alpha));  // colours top out at 2.5 degrees, so not 5x
+        CHECK(sum < 1.25 * downwash(alpha));  // full colour starts at 2.5 degrees, so not 5 times as much
     }
 
-    // Top view: the sheet over the wing runs across the whole span.
+    // From the top: the lines cover the whole span.
     const auto top = aw::tunnelFlowLines(p, vortices, alpha, aw::TunnelView::Top);
     double yLo = 1e9, yHi = -1e9;
     for (const auto& line : top) {
@@ -292,7 +291,7 @@ TEST_CASE("Flow lines go around the whole plane", "[flowlines]") {
     }
     CHECK(yHi - yLo > p.main().wing.span);
 
-    // Behind the wing the air is pushed down (that's the lift).
+    // Behind the wing the air is pushed down. That is what lifts the plane.
     const aw::Part& w = p.main();
     const glm::dvec3 behind = w.position + glm::dvec3(1.5 * w.wing.rootChord, 0.3 * w.wing.span, 0.0);
     const glm::dvec3 v = aw::airVelocity(vortices, alpha, behind, 0.05);
@@ -310,11 +309,11 @@ TEST_CASE("Test summaries say where lift meets the weight", "[summary]") {
 
     const std::string high = aw::describeCurve(p, runTest(p, 2, 0.0, 12000.0));
     INFO(high);
-    CHECK(high.rfind("Lift matches the weight at ", 0) == 0);  // lift falls below the weight somewhere up there
+    CHECK(high.rfind("Lift matches the weight at ", 0) == 0);  // up there the lift gets smaller than the weight
 
     const std::string fast = aw::describeCurve(p, runTest(p, 1, 10.0, 80.0));
     INFO(fast);
-    CHECK(fast.rfind("Lift matches the weight at ", 0) == 0);  // the speed where lift reaches the weight
+    CHECK(fast.rfind("Lift matches the weight at ", 0) == 0);  // the speed where the lift equals the weight
 }
 
 TEST_CASE("Flow lines know the air's speed: faster over the wing, slower at the nose", "[flowlines]") {
@@ -340,7 +339,7 @@ TEST_CASE("Flow lines know the air's speed: faster over the wing, slower at the 
 }
 
 TEST_CASE("The swirls behind the wing sit at its tips and turn the right way", "[flowlines]") {
-    // Straight, swept and raised wings: the picture's strongest swirl belongs at the tip.
+    // On straight, swept and raised wings, the strongest swirl is at the tip.
     for (const char* name : {"Airliner", "Light plane, high wing", "Glider", "Turboprop airliner"}) {
         aw::Project p = aw::makeDesign(templateNamed(name));
         p.parts.push_back(aw::makeWingFor(p)); aw::updateMass(p);
@@ -355,13 +354,13 @@ TEST_CASE("The swirls behind the wing sit at its tips and turn the right way", "
         REQUIRE(p.hasLiftingPart());
         const aw::Part& wing = p.main();
         const double halfSpan = wing.position.y + 0.5 * wing.wing.span;
-        // Air goes down between the tips and comes up outside them.
+        // The air goes down between the tips and up outside them.
         const auto at = [&](double y, double up) {
             return s.at(static_cast<float>(0.5 + 0.5 * y / s.reachY), static_cast<float>(0.5 + 0.5 * up / s.reachUp));
         };
         CHECK(at(0.5 * halfSpan, 0.0).y < 0.0f);
         CHECK(at(1.12 * halfSpan, 0.0).y > 0.0f);
-        // Over the tip it goes inwards, under it outwards, on both sides.
+        // Over the tip it goes in, and under it out, on both sides.
         CHECK(at(halfSpan, 0.1 * halfSpan).x < 0.0f);
         CHECK(at(halfSpan, -0.1 * halfSpan).x > 0.0f);
         CHECK(at(-halfSpan, 0.1 * halfSpan).x > 0.0f);
@@ -377,7 +376,7 @@ TEST_CASE("Blending triangle values to points keeps an even colour even", "[pres
     for (float v : aw::smoothToVertices(m, {0.4f, 0.4f})) CHECK(std::abs(v - 0.4f) < 1e-5f);
     const auto mixed = aw::smoothToVertices(m, {0.0f, 1.0f});
     CHECK(mixed[0] == 0.0f);
-    CHECK(std::abs(mixed[1] - 0.5f) < 1e-5f);  // shared by both
+    CHECK(std::abs(mixed[1] - 0.5f) < 1e-5f);  // belongs to both
     CHECK(mixed[3] == 1.0f);
 }
 
@@ -413,7 +412,7 @@ TEST_CASE("Skin pressure: the nose takes the air's push, the wing's top is sucke
     }
     CHECK(noseMax > 0.6f);
     CHECK(noseMax <= 1.0f);
-    // The wing: suction on top, more than underneath.
+    // The wing: more suction on top than underneath.
     double top = 0.0, bottom = 0.0;
     int nTop = 0, nBottom = 0;
     float topMin = 10.0f;
@@ -516,7 +515,7 @@ TEST_CASE("A saved wing takes the plane's wing's place, resized, with its engine
     aw::Project p = planeWithWing("Airliner");
     const int w = wingIndex(p);
     const aw::Part old = p.parts[static_cast<std::size_t>(w)];
-    aw::Part small;  // the Airfoil section's 1.2 m sample wing, NACA 4415
+    aw::Part small;  // the 1.2 m wing with a NACA 4415
     small.name = "My wing";
     small.airfoil = aw::Naca4Params{0.04, 0.4, 0.15, true};
     small.wing.span = 1.2;
@@ -539,7 +538,7 @@ TEST_CASE("A saved wing takes the plane's wing's place, resized, with its engine
         CHECK(part.position.z < wingZ);
         CHECK(part.position.z > wingZ - 2.0 * part.engine.diameter);
     }
-    // It still flies like a plane: lift at a small angle, and a sensible lift / drag.
+    // It still flies like a plane.
     p.conditions.angleOfAttack = 4.0;
     const aw::ProjectResults res = aw::evaluate(p);
     aw::AeroModel model;
@@ -576,7 +575,7 @@ TEST_CASE("Jets fit any wing put on a plane", "[mounts]") {
                 aw::Project p = aw::makeDesign(templateNamed(plane));
                 if (replaces) p.parts.push_back(aw::makeWingFor(p));
                 aw::updateMass(p);
-                aw::syncMounts(p);  // as the app does once the preset is open
+                aw::syncMounts(p);  // as the app does when the preset is open
                 aw::Part made;
                 made.airfoil = shape.airfoil;
                 made.wing.span = shape.span;
@@ -603,7 +602,7 @@ TEST_CASE("Jets fit any wing put on a plane", "[mounts]") {
                 const aw::SectionPose pose = aw::sectionPose(wing.wing, jet->mountShare, false, wing.position);
                 CHECK(jet->position.x + 0.55 * L < pose.leadingEdge.x);
                 CHECK(jet->position.x + L > pose.leadingEdge.x);
-                // Against the underside: no gap, and not through the top.
+                // Right against the wing: no gap, and not through the top.
                 double least = 1e300, throughTop = -1e300;
                 const aw::BodyParams casing = aw::nacelleShape(jet->engine);
                 for (int i = 0; i <= 200; ++i) {
@@ -620,7 +619,7 @@ TEST_CASE("Jets fit any wing put on a plane", "[mounts]") {
                 CHECK(least <= 1e-6);
                 CHECK(least > -0.12 * d);
                 CHECK(throughTop < 0.0);
-                // It stays put once the app goes over the design again, and when the file is opened afresh.
+                // It stays put when the app checks the design again, and after saving and opening.
                 const glm::dvec3 at = jet->position;
                 aw::syncMounts(p);
                 CHECK(glm::length(jet->position - at) < 1e-9);
@@ -666,7 +665,7 @@ TEST_CASE("Where jets hang depends on their weight and the wing", "[mounts]") {
     wing.wing.span = 1.2;
     CHECK(aw::jetShare(p, wing, jet) < 0.0);  // doesn't reach past the body
 
-    // Two pairs: side by side, not in each other.
+    // Two pairs: next to each other, not inside each other.
     p.parts.push_back(jet);
     p.parts.back().position.y += 6.0;
     aw::syncMounts(p);
@@ -797,7 +796,8 @@ TEST_CASE("The mass follows the parts and their size", "[mass]") {
                     aw::Project q = p;
                     glm::dvec3 s(1.0);
                     s[axis] = k;
-                    // The thickness of a real wing part stays within its limits, so thin ones stop changing.
+                    // A real wing part stays within its thickness limits, so a thin one stops
+                    // changing.
                     aw::scalePart(q.parts[i], s.x, s.y, s.z);
                     aw::updateMass(q);
                     CHECK(q.mass >= last - 1e-9 * before);

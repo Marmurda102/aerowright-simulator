@@ -1,6 +1,6 @@
 #pragma once
-// The units speeds and heights are shown and typed in. The simulation, design
-// files and exported tests always use metres and metres per second.
+// The units that speeds and heights are shown in. The calculations and the files always use
+// metres.
 
 #include <string>
 

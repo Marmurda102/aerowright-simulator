@@ -1,5 +1,5 @@
-// Particle wind tunnel (lattice Boltzmann) on the CPU: checks against exact
-// solutions. The GPU solver is checked against this one in --validate lbm.
+// Checks live air on the processor, against flows with a known exact answer. The graphics card
+// version is checked against this one in --validate lbm.
 
 #include <algorithm>
 #include <cmath>
@@ -31,7 +31,7 @@ double totalMass(LbmCpu& solver, const LbmDomain& d) {
     return m;
 }
 
-// Steps until the velocity at one cell stops changing.
+// Runs until the speed in one cell stops changing.
 void runToSteady(LbmCpu& solver, int x, int y, int z, int maxSteps) {
     double last = solver.cell(x, y, z).velocity.x;
     for (int s = 0; s < maxSteps; s += 500) {
@@ -72,7 +72,7 @@ TEST_CASE("still and uniformly moving air stays as it is and keeps its mass", "[
 }
 
 TEST_CASE("flow between two plates matches the exact parabola", "[lbm]") {
-    // Walls at y = -0.5 and y = ny - 0.5, pushed along x by a body force.
+    // Two walls with air pushed between them.
     LbmConfig c;
     c.nx = 4;
     c.ny = 16;
@@ -100,8 +100,8 @@ TEST_CASE("flow between two plates matches the exact parabola", "[lbm]") {
 }
 
 TEST_CASE("walls that sit between cells still give the right flow, and it gets better with a finer grid", "[lbm]") {
-    // Plates as solid shapes at y = 0.7 and y = 0.7 + W: they cut the links at
-    // 0.3 and 0.7 of a cell, so the solver has to place them inside the cell.
+    // The same with walls that sit between two cells, at 0.3 and 0.7 of a cell. The solver has to
+    // put them in the right place.
     auto errorFor = [](int width) {
         LbmConfig c;
         c.nx = 4;
@@ -134,11 +134,11 @@ TEST_CASE("walls that sit between cells still give the right flow, and it gets b
     const double fine = errorFor(32);
     INFO("error 16 cells: " << coarse << ", 32 cells: " << fine);
     CHECK(coarse < 0.01);
-    CHECK(fine < coarse / 3.0);  // second order: about 4x smaller
+    CHECK(fine < coarse / 3.0);  // twice as fine should be about 4 times as exact
 }
 
 TEST_CASE("air sticks to walls between cells in thin air too, wherever the wall sits", "[lbm]") {
-    // The app's live air runs at tau 0.505 with magic 1/4.
+    // The app's live air runs with these settings.
     const double wallAt = GENERATE(0.05, 0.3, 0.5, 0.7, 0.95);  // distance from the first cell to the wall
     const bool regularize = GENERATE(false, true);
     const int width = 16;
@@ -174,7 +174,7 @@ TEST_CASE("air sticks to walls between cells in thin air too, wherever the wall 
 }
 
 TEST_CASE("a decaying vortex fades at the rate the viscosity predicts", "[lbm]") {
-    // Taylor-Green vortex: kinetic energy falls as exp(-4 nu k^2 t).
+    // Swirls that die out at a speed we know exactly. (Taylor-Green vortex)
     const int n = 64;
     LbmConfig c;
     c.nx = n;
@@ -240,7 +240,7 @@ LbmDomain smallCylinderTunnel(double cy) {
 }  // namespace
 
 TEST_CASE("cylinder in a small tunnel: drag pushes downstream, a centred one has no lift", "[lbm]") {
-    const double centre = (24 - 1) / 2.0;  // channel centre line in cell coordinates
+    const double centre = (24 - 1) / 2.0;  // the middle of the tunnel
     LbmDomain d = smallCylinderTunnel(centre);
     REQUIRE(d.boundaryCellCount() > 0);
     LbmCpu solver(d);
@@ -265,13 +265,13 @@ TEST_CASE("moving the cylinder by a tenth of a cell changes the force; the same 
     CHECK(a.x == again.x);
     CHECK(a.y == again.y);
     CHECK(std::abs(a.x - b.x) > 1e-4 * std::abs(a.x));
-    CHECK(std::abs(a.y - b.y) > 1e-3 * std::abs(a.x));  // further off centre: more sideways push
+    CHECK(std::abs(a.y - b.y) > 1e-3 * std::abs(a.x));  // further from the middle: more push to the side
 }
 
 TEST_CASE("period finder gets the period, peak and mean of a steady oscillation", "[lbm]") {
     PeriodAnalyzer a;
     const double f = 3.0, amp = 1.2, offset = 0.1;
-    const double dt = 1.0 / (f * 97.0);  // not a whole number of samples per period
+    const double dt = 1.0 / (f * 97.0);  // not a whole number of values in each swing
     for (int i = 0; i < 97 * 12; ++i) {
         const double t = i * dt;
         a.add(t, offset + amp * std::sin(2.0 * std::numbers::pi * f * t));
@@ -287,7 +287,7 @@ TEST_CASE("period finder gets the period, peak and mean of a steady oscillation"
 
 TEST_CASE("cylinder benchmark tunnels match the paper's geometry", "[lbm]") {
     const CylinderRun r = buildCylinderRun({CylinderCase::Dfg2D1, 10, 0.04, 0.0});
-    CHECK(r.domain.nx() == 221);  // 2.2 m in 1 cm cells, plus the outlet cell
+    CHECK(r.domain.nx() == 221);  // 2.2 m in 1 cm cells, plus one at the end
     CHECK(r.domain.ny() == 41);   // 0.41 m
     CHECK(r.domain.nz() == 1);
     CHECK_THAT(r.reynolds, WithinRel(20.0, 1e-12));
@@ -328,14 +328,14 @@ TEST_CASE("mesh sphere: inside test and wall positions match the exact sphere", 
             for (int x = 0; x < 25; ++x) {
                 const glm::dvec3 p(x, y, z);
                 const double r = glm::length(p - c);
-                if (std::abs(r - R) < 0.05) continue;  // facets differ from the true sphere by < 0.01
+                if (std::abs(r - R) < 0.05) continue;  // the triangles are less than 0.01 from the real ball
                 ++checked;
                 if (mesh.inside(p) != (r < R)) ++wrong;
                 if (r < R) continue;
                 for (int i = 1; i < kQ; ++i) {
                     const glm::dvec3 b(x - kCx[i], y - kCy[i], z - kCz[i]);
                     if (glm::length(b - c) >= R - 0.05) continue;
-                    // Exact entry along a -> b.
+                    // Exactly where the line from a to b enters.
                     const glm::dvec3 d = b - p, m = p - c;
                     const double A = glm::dot(d, d), B = glm::dot(m, d), C = glm::dot(m, m) - R * R;
                     const double exact = (-B - std::sqrt(B * B - A * C)) / A;
@@ -348,13 +348,12 @@ TEST_CASE("mesh sphere: inside test and wall positions match the exact sphere", 
     CHECK(checked > 10000);
     CHECK(wrong == 0);
     CHECK(links > 1000);
-    CHECK(sumQ / links < 0.0015);  // typical link: wall within 0.15% of a cell (facets: drops 4x per doubling)
-    CHECK(worstQ < 0.012);        // links that only graze the sphere feel the flat facets most
+    CHECK(sumQ / links < 0.0015);  // normally within 0.15% of a cell
+    CHECK(worstQ < 0.012);        // lines that only just touch the ball notice the flat triangles most
 }
 
 TEST_CASE("mesh inside test survives rays along edges and through corners", "[lbm][mesh]") {
-    // Cube with corners on whole-number lattice lines: a ray at y = z = 3
-    // runs exactly along the diagonal edge of the end faces.
+    // A cube with its corners exactly on the grid, so a line can run exactly along an edge.
     const std::vector<glm::dvec3> v = {{2, 2, 2}, {6, 2, 2}, {6, 6, 2}, {2, 6, 2}, {2, 2, 6}, {6, 2, 6}, {6, 6, 6}, {2, 6, 6}};
     const std::vector<std::uint32_t> idx = {0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4,
                                             2, 3, 7, 2, 7, 6, 1, 2, 6, 1, 6, 5, 3, 0, 4, 3, 4, 7};
@@ -401,17 +400,15 @@ TEST_CASE("moving a mesh by a tenth of a cell changes the force; the same input 
     const glm::dvec3 b = meshSphereForce(9.6, 300);
     const glm::dvec3 again = meshSphereForce(9.5, 300);
     CHECK(std::isfinite(a.x));
-    CHECK(a.x > 0.0);                              // drag pushes downstream
-    CHECK(std::abs(a.y) < 1e-3 * a.x);             // centred: no sideways push
+    CHECK(a.x > 0.0);                              // the wind pushes it back
+    CHECK(std::abs(a.y) < 1e-3 * a.x);             // in the middle: no push to the side
     CHECK(a.x == again.x);
-    CHECK(std::abs(a.x - b.x) > 1e-5 * a.x);  // (sides wrap around, so a sideways move can't make a sideways push)
+    CHECK(std::abs(a.x - b.x) > 1e-5 * a.x);  // (the sides are joined, so moving it sideways can't push it sideways)
 }
 
 TEST_CASE("a half tunnel with a mirror gives the same flow as the full tunnel", "[lbm][mirror]") {
-    // Full tunnel: periodic in y with period 2m and a cylinder centred on the
-    // plane between rows m-1 and m, so the flow is mirror-symmetric about that
-    // plane and about y = -1/2. The half tunnel holds rows m..2m-1 between two
-    // mirrors and must match those rows.
+    // The full tunnel has a cylinder in the middle, so both halves are the same. The half tunnel
+    // has mirrors instead, and must give the same air as one half of the full one.
     const int m = 10;
     const auto make = [&](bool half) {
         LbmConfig c;
@@ -448,7 +445,7 @@ TEST_CASE("a half tunnel with a mirror gives the same flow as the full tunnel", 
                     worst = std::max(worst, static_cast<double>(std::abs(fa[i * na + ca] - fb[i * nb + cb])));
                 }
     CHECK(worst < 1e-6);
-    // Drag on the full cylinder is twice the half's; no sideways force on either.
+    // The full cylinder has twice the drag of the half. Neither is pushed sideways.
     const glm::dvec3 ff = a.surfaceForce(), fh = b.surfaceForce();
     CHECK_THAT(ff.x, WithinRel(2.0 * fh.x, 1e-4));
     CHECK(std::abs(ff.y) < 1e-4 * ff.x);

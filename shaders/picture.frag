@@ -3,14 +3,14 @@ in vec3 vPos;
 in vec3 vNormal;
 in float vPressure;
 
-uniform int uMode;          // 0 = plain grey model, 1 = coloured by pressure, 2 = dark stealth skin
+uniform int uMode;          // 0 = plain grey model, 1 = coloured by pressure, 2 = dark stealth skin, 3 = coloured by stress
 uniform vec3 uLight;        // towards the light
-uniform vec3 uEye;          // the viewer: a direction (modes 0, 1) or a place (mode 2)
-uniform float uLowest;      // the pressure coefficient at the blue end
+uniform vec3 uEye;          // the viewer: a direction (0 and 1) or a place (2)
+uniform float uLowest;      // the pressure drawn in full blue
 
 out vec4 fragColor;
 
-// The "Turbo" colour map (Mikhailov 2019), the same polynomial as Panels.cpp.
+// The rainbow colours, blue to red ("Turbo", Mikhailov 2019). Panels.cpp has the same.
 vec3 turbo(float x) {
     float r = 0.13572138 + x * (4.61539260 + x * (-42.66032258 + x * (132.13108234 + x * (-152.94239396 + x * 59.28637943))));
     float g = 0.09140261 + x * (2.19418839 + x * (4.84296658 + x * (-14.18503333 + x * (4.27729857 + x * 2.82956604))));
@@ -24,9 +24,11 @@ void main() {
     if (dot(n, v) < 0.0) n = -n;  // the side we see
     float diffuse = max(dot(n, uLight), 0.0);
     if (uMode == 1) {
-        // Green at the outside air's pressure, blue for suction, red for push.
+        // Green = the same pressure as the air outside, blue = suction, red = push.
         float t = vPressure < 0.0 ? 0.5 - 0.46 * min(vPressure / min(uLowest, -1e-4), 1.0) : 0.5 + 0.46 * min(vPressure, 1.0);
         fragColor = vec4(turbo(t) * (0.62 + 0.38 * diffuse), 1.0);
+    } else if (uMode == 3 && vPressure >= 0.0) {
+        fragColor = vec4(turbo(0.10 + 0.82 * min(vPressure, 1.0)) * (0.62 + 0.38 * diffuse), 1.0);  // the same as stressColour in Panels.cpp
     } else if (uMode == 2) {
         float sky = 0.5 + 0.5 * n.z;
         float spec = pow(max(dot(n, normalize(uLight + v)), 0.0), 40.0);

@@ -19,7 +19,7 @@ bool saveFramebufferPng(const std::filesystem::path& file, int width, int height
     std::vector<unsigned char> pixels(static_cast<std::size_t>(width) * height * 4);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-    for (auto i = 3u; i < pixels.size(); i += 4) pixels[i] = 255;  // opaque
+    for (auto i = 3u; i < pixels.size(); i += 4) pixels[i] = 255;  // not see-through
     stbi_flip_vertically_on_write(1);
     const std::string utf8 = paths::toUtf8(file);
     return stbi_write_png(utf8.c_str(), width, height, 4, pixels.data(), width * 4) != 0;

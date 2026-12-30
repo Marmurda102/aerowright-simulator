@@ -4,8 +4,7 @@
 
 namespace aw {
 
-// Reads the currently bound read framebuffer (bottom-left origin) and writes a
-// PNG with the top row first. Returns false if the file couldn't be written.
+// Saves what was just drawn as a PNG. False if the file can't be written.
 bool saveFramebufferPng(const std::filesystem::path& file, int width, int height);
 
 // saves\Screenshots\Aerowright_YYYYMMDD_HHMMSS.png

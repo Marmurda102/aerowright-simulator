@@ -12,6 +12,7 @@
 #include <imgui_impl_opengl3.h>
 #include <implot.h>
 
+#include "app/Balance.h"
 #include "app/Log.h"
 #include "app/Mass.h"
 #include "app/Screenshot.h"
@@ -58,6 +59,7 @@ void APIENTRY glDebugCallback(GLenum, GLenum type, GLuint, GLenum severity, GLsi
 
 App::App(AppOptions options) : options_(std::move(options)) {}
 
+// Close everything in the right order: first what uses the graphics card, then the window.
 App::~App() {
     if (ctx_.curveWork) ctx_.curveWork->stop = true;
     if (imguiReady_) {
@@ -80,6 +82,7 @@ App::~App() {
 #endif
 }
 
+// Opens the window and gets the graphics card ready (OpenGL 4.6).
 bool App::initWindow() {
     glfwSetErrorCallback(glfwErrorCallback);
     if (!glfwInit()) {
@@ -124,6 +127,7 @@ bool App::initWindow() {
     return true;
 }
 
+// Sets up the library that draws the panels and buttons (Dear ImGui).
 void App::initImGui() {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -132,11 +136,12 @@ void App::initImGui() {
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
     io.ConfigWindowsMoveFromTitleBarOnly = true;
     if (options_.screenshotPath.empty() && !options_.freshLayout) {
-        // v5: the 3D editor in front, the wind tunnel and tests beside it (2026-12-22). A new name so everyone gets it once.
+        // The layout has a new name since the 3D editor moved to the front, so everyone gets the
+        // new one once.
         iniPath_ = paths::toUtf8(paths::settingsDir() / "layout-v5.ini");
         io.IniFilename = iniPath_.c_str();
     } else {
-        io.IniFilename = nullptr;  // automated runs always use the default layout
+        io.IniFilename = nullptr;  // pictures and checks always use the normal layout
     }
     if (automated()) ctx_.settings.units = options_.units;
     if (automated()) ctx_.theme = options_.lightTheme ? ThemeKind::Light : ThemeKind::Dark;
@@ -151,7 +156,7 @@ void App::initImGui() {
     ctx_.tunnel3d = options_.tunnel3d || options_.airframeView < 0;
     if (options_.airframeView >= 0) ctx_.tunnelView = std::clamp(options_.airframeView, 0, kTunnelViewCount - 1);
     if (!options_.panel.empty()) {
-        for (const auto& [name, shown] : {std::pair{ui::kResultsWindow, &ctx_.panels.results}, {ui::kPlotsWindow, &ctx_.panels.plots}, {ui::kConsoleWindow, &ctx_.panels.console}, {ui::kSpanWindow, &ctx_.panels.span}}) {
+        for (const auto& [name, shown] : {std::pair{ui::kResultsWindow, &ctx_.panels.results}, {ui::kPlotsWindow, &ctx_.panels.plots}, {ui::kConsoleWindow, &ctx_.panels.console}, {ui::kSpanWindow, &ctx_.panels.span}, {ui::kBalanceWindow, &ctx_.panels.balance}, {ui::kEnvelopeWindow, &ctx_.panels.envelope}, {ui::kStructureWindow, &ctx_.panels.structure}}) {
             if (options_.panel == name) *shown = true;
         }
         ctx_.focusPanel = options_.panel;
@@ -169,7 +174,7 @@ void App::initImGui() {
 
 int App::run() {
 #ifdef _WIN32
-    // COM, for the Windows Open / Save windows.
+    // Windows needs this for its Open and Save windows.
     comReady_ = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE));
 #endif
     loadAppSettings();
@@ -195,7 +200,7 @@ int App::run() {
         checkForRecovery();
     }
     if (!options_.openFile.empty()) openProject(options_.openFile);
-    // Open on the home menu, unless a design was opened directly or this is an automated run.
+    // Start on the home screen, unless a design was opened.
     ctx_.showHome = options_.home || (!automated() && ctx_.settings.showHomeAtStart && options_.openFile.empty());
     ctx_.homeCard = std::min(options_.homeCard, 3);
     if (options_.templateIndex != 1000) {
@@ -230,7 +235,7 @@ int App::run() {
         ctx_.tutorialStep = std::min(options_.tutorialStep, ui::kTutorialSteps - 1);
     }
 
-    // Screenshot mode renders the whole window into this instead of the screen.
+    // For pictures: draw into this instead of on the screen.
     std::unique_ptr<Framebuffer> capture;
     int framesLeft = options_.screenshotFrames;
 
@@ -238,7 +243,7 @@ int App::run() {
     while (!ctx_.exitRequested) {
         glfwPollEvents();
         if (glfwWindowShouldClose(window_)) {
-            // Closing the window goes through File > Exit, so unsaved changes get a "Save changes?" prompt.
+            // Closing the window works like File > Exit, so it asks about unsaved changes.
             glfwSetWindowShouldClose(window_, GLFW_FALSE);
             if (automated()) break;
             ctx_.fileRequest = FileAction::Exit;
@@ -297,8 +302,8 @@ void App::saveScreenshotOfBackBuffer() {
     }
 }
 
-// The drag polar behind the flight numbers: redone on a worker thread when the
-// shape, speed or air changes (about 20 solves, too slow for every frame).
+// The lift and drag behind the flight numbers and the balance. It takes about 35 calculations, too
+// slow for every frame, so it runs in the background when the design changes.
 void App::updatePolar() {
     if (ctx_.polarJob.valid() && ctx_.polarJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         ctx_.polar = ctx_.polarJob.get();
@@ -314,15 +319,21 @@ void App::updatePolar() {
     const aero::FlowConditions flow = ctx_.aeroModel.conditions(ctx_.project, ctx_.results);
     if (automated()) {  // screenshots: have it straight away
         ctx_.polar = computePolar(ctx_.aeroModel, flow);
+        ctx_.polar.tail = tailEffect(ctx_.project, flow);
+        addLowestLift(ctx_.polar, ctx_.aeroModel, flow);
         ctx_.polarKey = key;
         return;
     }
-    ctx_.polarJob = std::async(std::launch::async, [model = ctx_.aeroModel, flow] { return computePolar(model, flow); });
+    ctx_.polarJob = std::async(std::launch::async, [model = ctx_.aeroModel, project = ctx_.project, flow] {
+        DragPolar polar = computePolar(model, flow);
+        polar.tail = tailEffect(project, flow);
+        addLowestLift(polar, model, flow);
+        return polar;
+    });
 }
 
-// The graphs beside the tunnel: the sweep chosen there, for the design as it
-// is now. Worked out on worker threads, a rough curve first. While something
-// is being dragged, each rough curve is shown before the next one starts.
+// The graphs beside the tunnel. They are worked out in the background, a rough curve first. While
+// something is being dragged, each rough curve is shown before the next one starts.
 void App::updateCurve() {
     constexpr int kPoints = 105;  // -4 to 22 degrees in quarters of a degree
     const auto& c = ctx_.project.conditions;
@@ -358,6 +369,62 @@ void App::updateCurve() {
     if (automated()) ctx_.curveJob.wait();  // screenshots: picked up on the next frame
 }
 
+// The stress and bend of the main wing, and the design drawn with it bent. Quick enough for every
+// frame.
+void App::updateWing() {
+    auto& w = ctx_.wing;
+    Project& p = ctx_.project;
+    static int meshDone = -1, sceneMesh = -1, sceneWing = -2;
+    static float scaleDone = 1.0f;
+    static std::vector<double> drawnDone, stressDone;
+    w.active = false;
+    if (std::none_of(p.parts.begin(), p.parts.end(), [](const Part& q) { return q.kind == PartKind::Wing; })) p.spar.cap = 0.0;  // the next wing gets its own size
+    if (p.kind == DesignKind::Airframe && p.mass > 0.0 && ctx_.polar.ok && ctx_.polar.wingLoad.ok) {
+        const bool settled = !ctx_.polarJob.valid() && !ctx_.projectChanged;
+        if (p.spar.cap <= 0.0 && settled) {
+            p.spar.cap = fittingCap(p, ctx_.polar.wingLoad);
+            if (p.spar.cap <= 0.0) p.spar.cap = thickestCap(p);  // nothing that fits holds; the panel says so
+        }
+        w.spar = wingSpar(p);
+        w.strength = wingStrength(w.spar, p, ctx_.polar.wingLoad);
+        w.bend = bendWing(w.spar, p, ctx_.tunnelTest.running() ? ctx_.tunnelTest.currentResult() : ctx_.aero);
+        w.active = w.bend.ok;
+    } else {
+        w.spar = {};
+        w.strength = {};
+        w.bend = {};
+    }
+    if (w.active) {
+        const std::vector<double>& to = w.bend.shape.angle;
+        if (w.drawn.size() != to.size()) w.drawn = to;
+        const double step = automated() ? 1.0 : 1.0 - std::exp(-std::min(static_cast<double>(ImGui::GetIO().DeltaTime), 0.1) / 0.08);
+        for (std::size_t i = 0; i < to.size(); ++i) {
+            w.drawn[i] += step * (to[i] - w.drawn[i]);
+            if (std::abs(w.drawn[i] - to[i]) < 1e-7) w.drawn[i] = to[i];
+        }
+        const bool seen = ctx_.tunnelShown || (ctx_.editorShown && w.onScreen);
+        if (seen && (meshDone != ctx_.meshRevision || scaleDone != w.scale || drawnDone != w.drawn || stressDone != w.bend.stress)) {
+            meshDone = ctx_.meshRevision;
+            scaleDone = w.scale;
+            drawnDone = w.drawn;
+            stressDone = w.bend.stress;
+            WingBend shown = w.bend;
+            shown.shape.angle = w.drawn;
+            w.mesh = bentMesh(ctx_.results, p, w.spar, shown, w.scale);
+            w.colours = stressColours(ctx_.results, p, w.spar, w.bend);
+            ++w.revision;
+        }
+        if (w.mesh.positions.size() != ctx_.results.wingMesh.positions.size()) w.active = false;  // not worked out yet
+    }
+    // The 3D editor shows it while the Structure panel is in front.
+    const int wing = w.active && w.onScreen ? 4 * w.revision + (w.bent ? 1 : 0) + (w.coloured ? 2 : 0) : -1;
+    if (ctx_.scene && (sceneMesh != ctx_.meshRevision || sceneWing != wing)) {
+        sceneMesh = ctx_.meshRevision;
+        sceneWing = wing;
+        ctx_.scene->setMesh(wing >= 0 && w.bent ? w.mesh : ctx_.results.wingMesh, wing >= 0 && w.coloured ? &w.colours : nullptr);
+    }
+}
+
 void App::frame() {
     processFileRequests();
     autosaveTick();
@@ -382,6 +449,7 @@ void App::frame() {
         ctx_.tunnelTestInstant = false;
     }
     if (ctx_.tunnelTest.running()) ctx_.tunnelTest.advance(ctx_.aeroModel, glfwGetTime() - ctx_.tunnelTestStart);
+    updateWing();
     if (!ctx_.results.wingMesh.positions.empty() &&
         (ctx_.boundsRevision != ctx_.meshRevision || ctx_.fitCameraRequested || ctx_.fitCameraSmoothly)) {
         ctx_.boundsRevision = ctx_.meshRevision;
@@ -407,7 +475,7 @@ void App::frame() {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     if (automated() && !(options_.mouse.empty() && options_.keys.empty())) {
-        // One click or drag every 14 frames: move there, press, move, let go.
+        // For pictures: one click or drag every 14 frames.
         static int frame = 0;
         const int at = frame - 8, step = at / 14, part = at % 14;
         ++frame;
@@ -425,7 +493,7 @@ void App::frame() {
         if (after == 2 && !options_.typed.empty()) io.AddInputCharactersUTF8(options_.typed.c_str());
         if (after == 6 && !options_.typed.empty()) io.AddKeyEvent(ImGuiKey_Enter, true);
         if (after == 8 && !options_.typed.empty()) io.AddKeyEvent(ImGuiKey_Enter, false);
-        // Keys: one every 12 frames, down for 3.
+        // For pictures: one key every 12 frames.
         const int key = after - 16;
         if (key >= 0 && key / 12 < static_cast<int>(options_.keys.size()) && (key % 12 == 0 || key % 12 == 3)) {
             const std::string& name = options_.keys[static_cast<std::size_t>(key / 12)];
@@ -442,7 +510,8 @@ void App::frame() {
     drawMainWindow();
     ImGui::Render();
 
-    // The home page shows no design, so its title names none. "*" after the name means there are unsaved changes.
+    // The home screen shows no design, so there is no name in the title. A "*" means unsaved
+    // changes.
     const std::string title =
         ctx_.showHome ? "Aerowright" : ctx_.project.name + (ctx_.projectDirty ? " *" : "") + "  -  Aerowright " + AEROWRIGHT_VERSION;
     static std::string lastTitle;
@@ -464,7 +533,7 @@ void App::drawMainWindow() {
         if (ts.testCase == 2 && ctx_.project.empty()) {
             ctx_.tunnelError = "Add a wing first: the design is empty.";
         } else if (ts.testCase == 2) {
-            if (ctx_.projectChanged) {  // make sure the wing mesh is up to date
+            if (ctx_.projectChanged) {  // the shape has to be up to date
                 ctx_.results = evaluate(ctx_.project);
                 if (ctx_.scene) ctx_.scene->setMesh(ctx_.results.wingMesh);
                 ++ctx_.meshRevision;
@@ -477,7 +546,7 @@ void App::drawMainWindow() {
             setup.density = ctx_.results.air.density;
             setup.kinematicViscosity = ctx_.results.air.kinematicViscosity;
             setup.referenceArea = ctx_.results.referenceArea;
-            // Half the cells when the design is mirror-symmetric (every part has its twin).
+            // When both halves are the same, simulate only one.
             setup.halfModel = std::all_of(ctx_.project.parts.begin(), ctx_.project.parts.end(), [](const Part& p) { return p.mirror; });
             setup.cellBudget = ts.cellsPerDiameter == 40 ? 12'000'000 : 4'000'000;
             const double t0 = glfwGetTime();
@@ -500,7 +569,7 @@ void App::drawMainWindow() {
     }
     if (ctx_.tunnel && ctx_.showTunnel && ctx_.tunnelLive) {
         ctx_.tunnel->advance();
-        // Live air: speed colours, side view, flow lines (the simple set; top view and smoke are gone).
+        // Live air shows speed, seen from the side, with flow lines.
         ctx_.tunnel->updatePicture(0, 0, ctx_.project.tunnel.slicePosition, false, true);
         if (ctx_.tunnel->isShape() && !ctx_.tunnelStale && ctx_.projectDirty) ctx_.tunnelStale = designKey(ctx_.project) != ctx_.tunnelDesign;
     }
@@ -509,7 +578,7 @@ void App::drawMainWindow() {
     } else {
         ui::drawMenuBar(ctx_);
         ui::drawStatusBar(ctx_);
-        static int sinceArranged = 100;  // frames
+        static int sinceArranged = 100;  // in frames
         sinceArranged = ui::dockSpaceWithDefaultLayout(ctx_.resetLayoutRequested) ? 0 : sinceArranged + 1;
         ctx_.resetLayoutRequested = false;
 
@@ -520,11 +589,16 @@ void App::drawMainWindow() {
         if (ctx_.panels.viewport) ui::drawViewportPanel(ctx_);
         if (ctx_.showTunnel) ui::drawTunnelPanel(ctx_);
         if (ctx_.panels.graphs) ui::drawGraphsPanel(ctx_);
+        if (ctx_.panels.balance) ui::drawBalancePanel(ctx_);
+        else ctx_.balanceShown = false;
+        if (ctx_.panels.envelope) ui::drawEnvelopePanel(ctx_);
+        if (ctx_.panels.structure) ui::drawStructurePanel(ctx_);
+        else ctx_.wing.onScreen = false;
         if (ctx_.panels.span) ui::drawSpanPanel(ctx_);
         if (ctx_.panels.results) ui::drawResultsPanel(ctx_);
         if (ctx_.panels.plots) ui::drawPlotsPanel(ctx_);
         if (ctx_.panels.console) ui::drawConsolePanel(ctx_);
-        // Newly arranged: once the tabs exist, these two in front.
+        // After a new layout: put these two in front, once they exist.
         if (sinceArranged == 3) ImGui::SetWindowFocus(ui::kGraphsWindow);
         if (sinceArranged == 5) ImGui::SetWindowFocus(ui::kViewportWindow);
         if (sinceArranged > 5 && ctx_.focusTests) {  // first, so the panel below ends up in front

@@ -122,6 +122,29 @@ const std::vector<GuideEntry>& guideEntries() {
         {"Tests", "Export CSV / JSON", "Saves the points on the graphs: CSV opens in Excel or Google Sheets, JSON is for scripts.", ""},
         {"Tests", "Lift along span", "In the View menu: how the lift is spread from the middle to the tip. The stall usually starts at the highest point. An even, oval-shaped spread wastes the least.", ""},
 
+        // ---- Balance ----
+        {"Balance", "Balance point", "Where the plane's mass centres (the centre of gravity), worked out from every part and the load.", "Heavy parts pull it towards them."},
+        {"Balance", "Neutral point", "Where the extra lift from a gust acts. It depends on the shape only.", "A bigger tail, or one further back, moves it back."},
+        {"Balance", "Margin", "How far the neutral point is behind the balance point, in mean chords. Above 0 the plane is stable: a gust that lifts the nose is followed by a push back down. Too much and it is slow to turn.",
+         "Move the load forward or make the tail bigger."},
+        {"Balance", "Load", "Pilot, passengers, freight, fuel or battery: 70% of the body's estimated mass. Moving it doesn't change the total mass.", ""},
+        {"Balance", "Hands-off pitch and speed", "The pitch the plane settles at by itself, with the tail as it is, and the speed at which that holds it level.", "Tilt the tail's front edge down (minus) to fly slower."},
+        {"Balance", "Tail tilt to fly level", "How far the tail has to be tilted to fly level by itself at the airspeed set. Trim the tail does it.", ""},
+
+        // ---- Envelope ----
+        {"Envelope", "Load", "Lift divided by weight, in g. Level flight is 1 g; a turn or a pull-up is more.", ""},
+        {"Envelope", "Stall limit", "The most load the wing can make at each speed. It grows with the speed squared.", "A bigger wing or less mass raises it."},
+        {"Envelope", "Strength limit", "The load the structure must be certified for: 3.8 g for normal planes, 6 g for aerobatic ones, 2.5 g for airliners. It is the rule for that kind of plane, not worked out from your design.", ""},
+        {"Envelope", "Manoeuvring speed", "Where the two limits meet. Below it the wing stalls before the load gets too high.", ""},
+        {"Envelope", "Your wing's limit", "The load your own wing is allowed, from the Structure tab. Keep it above the strength limit.", ""},
+
+        // ---- Structure ----
+        {"Structure", "Spar", "The beam inside the wing that carries the load: two flat caps, one under the top skin and one above the bottom skin.", "Thicker or wider caps hold more and weigh more."},
+        {"Structure", "Stress", "Force per area inside the material. Every material has a stress at which it stays bent and one at which it breaks.", ""},
+        {"Structure", "Allowed load", "The most the wing may be asked to carry: nothing stays bent there, and it does not break at 1.5 times it.", "A shorter wing, a thicker airfoil or less mass raises it."},
+        {"Structure", "Size the spar", "Sets the thinnest caps that hold the load this kind of plane needs.", ""},
+        {"Structure", "What it leaves out", "Twisting, buckling, flutter and fatigue. The bend is drawn, but does not change the lift or drag.", ""},
+
         // ---- Results panel ----
         {"Results panel", "Temperature, Pressure, Density", "The air at your altitude. Density (kg per m³) is what matters most: lift and drag are proportional to it.", ""},
         {"Results panel", "Viscosity", "How 'sticky' the air is. It sets the skin friction.", ""},
@@ -138,7 +161,7 @@ const std::vector<GuideEntry>& guideEntries() {
         {"Results panel", "Drag from lift (induced)", "The drag every wing pays for making lift: the air swirling off its tips.", "Less with a longer span; grows with lift squared."},
         {"Results panel", "Drag from the surface (profile)", "Skin friction plus the pressure drag of the airfoils, bodies and engines.", "Less with smooth, slim shapes."},
         {"Results panel", "Lift / Drag coefficient (CL, CD)", "Lift and drag divided by dynamic pressure and wing area: how good the shape is, whatever its size and speed.", ""},
-        {"Results panel", "Pitching moment", "How hard the air twists the nose up (+) or down (-). The tail has to balance it.", ""},
+        {"Results panel", "Pitching moment", "How hard the air twists the nose up (+) or down (-) about a quarter of the way back on the main wing.", ""},
     };
     return kEntries;
 }

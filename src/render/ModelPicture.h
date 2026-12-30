@@ -1,8 +1,6 @@
 #pragma once
-// A smooth picture of a mesh on a see-through background, drawn by the graphics
-// card with a depth buffer: parts that cross each other meet in a clean line,
-// and colours blend across the surface. Used by the Airframe wind tunnel
-// (coloured by pressure) and the wing on the home page.
+// Draws a design on a see-through background. Used by the Airframe wind tunnel, with colours for
+// pressure, and by the wing on the home screen.
 
 #include <filesystem>
 #include <vector>
@@ -20,7 +18,7 @@ namespace aw {
 
 class ModelPicture {
 public:
-    enum class Look { Grey = 0, Pressure = 1, Stealth = 2 };
+    enum class Look { Grey = 0, Pressure = 1, Stealth = 2, Stress = 3 };
 
     ModelPicture() = default;
     ~ModelPicture();
@@ -29,12 +27,12 @@ public:
 
     bool init(const std::filesystem::path& shaderDir);
     void setMesh(const Mesh& mesh);
-    // One pressure coefficient per vertex of the mesh.
+    // One pressure for each point (or how close it is to breaking; below 0 = plain).
     void setPressure(const std::vector<float>& perVertex);
-    // Air lines around it, in the mesh's axes, for pictures in perspective.
-    // Dots ride along them: `spacing` apart in time, `phase` further on.
+    // The air lines around it. Dots ride along them, `spacing` apart in time and `phase` further
+    // on.
     struct AirPiece {
-        glm::vec4 from{0.0f}, to{0.0f};  // place, and the time the air gets there
+        glm::vec4 from{0.0f}, to{0.0f};  // where it is, and when the air gets there
         glm::vec2 tint{0.0f};            // colour at each end: -1 slower than the wind, 0 the same, 1 faster
     };
     void setAirLines(const std::vector<AirPiece>& pieces);
@@ -43,8 +41,8 @@ public:
         float spacing = 1.0f, phase = 0.0f;
         float distance = 1.0f;  // to the design: dots shrink beyond it
     };
-    // mvp: mesh to clip space. model: mesh to the space `light` and `eye` are in
-    // (eye: a direction for Grey and Pressure, a place for Stealth).
+    // mvp and model place the shape in the picture. eye: a direction for Grey and Pressure, a
+    // place for Stealth.
     void render(int width, int height, const glm::mat4& mvp, const glm::mat4& model, const glm::vec3& light, const glm::vec3& eye, Look look,
                 float lowestPressure = -1.0f, const AirDots* air = nullptr);  // air: draw the lines too
     [[nodiscard]] GLuint texture() const { return buffer_.texture(); }

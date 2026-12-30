@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aerowright handbook</title>
+<meta name="description" content="Lessons in Aerowright: run a wind tunnel test, understand lift, drag and stall, and design an aircraft that flies.">
+<link rel="canonical" href="https://aerowright.dev/handbook">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Aerowright handbook">
+<meta property="og:description" content="Run a wind tunnel test, understand the results, and design an aircraft that flies.">
+<meta property="og:url" content="https://aerowright.dev/handbook">
+<meta property="og:image" content="https://aerowright.dev/images/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="images/icon-small.svg?v=4" type="image/svg+xml">
+<link rel="apple-touch-icon" href="images/icon.png?v=5">
+<link rel="preload" href="fonts/source-sans-3.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page-top"><div class="bar"><a class="name" href="index.html"><picture><source media="(max-width: 840px)" srcset="images/icon.svg" width="38" height="38"><img src="images/logo.svg" alt="Aerowright" width="246" height="38"></picture></a><nav><a href="index.html">Home</a><a href="download.html">Download</a><a href="documentation.html">Documentation</a><a href="validation.html">Validation</a><a href="about.html">About</a></nav></div></div>
+<main class="report handbook">
+<div class="lesson intro">
+<h1>Handbook</h1>
+<p>This handbook teaches you to run wind tunnel tests in Aerowright, understand the results, and design an aircraft that flies. No experience is needed. Keep the app open and do the steps as you read. Your numbers should match the ones here.</p>
+<p>For a list of every button and setting, see the <a href="documentation.html">documentation</a>.</p>
+</div>
+<nav class="lessons" aria-label="Lessons">
+  <ol>
+    <li><a href="#first-test">Your first test</a></li>
+    <li><a href="#forces">The four forces</a></li>
+    <li><a href="#picture">Reading the picture</a></li>
+    <li><a href="#stall">Pitch and stall</a></li>
+    <li><a href="#graphs">Reading the graphs</a></li>
+    <li><a href="#speed">Speed and altitude</a></li>
+    <li><a href="#size">Comparing sizes</a></li>
+    <li><a href="#wing">Shaping a wing</a></li>
+    <li><a href="#build">Building an aircraft</a></li>
+    <li><a href="#balance">Making it stable</a></li>
+    <li><a href="#envelope">How hard it can pull</a></li>
+    <li><a href="#bending">How far the wing bends</a></li>
+    <li><a href="#method">How it is calculated</a></li>
+    <li><a href="#trust">How far to trust it</a></li>
+  </ol>
+  <p><a href="#problems">When something looks wrong</a></p>
+  <p><a href="#glossary">Glossary</a></p>
+</nav>
+<div class="lesson">
+<h2 id="first-test">1. Your first test</h2>
+<p>A wind tunnel holds an aircraft still and blows air past it. The forces are the same as when the aircraft flies through still air, but they are much easier to measure. Aerowright does this with calculations instead of a fan.</p>
+<ol class="steps">
+  <li>On the home screen, select <b>Start</b>, then <b>Airframe</b>, then <b>Light plane, high wing</b>. It opens without a wing.</li>
+  <li>Select <b>Add part</b>, then <b>Wing</b>. A wing of the right size is placed on the body.</li>
+  <li>Select the <b>Wind Tunnel</b> tab.</li>
+  <li>Set <b>Airspeed</b> to 55 m/s, <b>Pitch</b> to 4° and <b>Altitude</b> to 0 m. Drag the sliders, or double-click a box to type in it. If the speed is not in m/s, select the unit beside the box to change it.</li>
+</ol>
+<figure><img src="images/handbook/first-test.webp" width="1600" height="975" alt="Aerowright with the light plane in the wind tunnel"><figcaption>The parts and their settings are on the left, the wind tunnel is in the middle, and the graphs are on the right.</figcaption></figure>
+<p>Under the picture you should see 18,041 N of lift, 1,047 N of drag and a lift / drag of 17.2. The next lesson explains what these mean.</p>
+
+<h2 id="forces">2. The four forces</h2>
+<p>Four forces act on an aircraft in flight. They are measured in newtons (N). One newton is about the weight of a small apple.</p>
+<div class="scroll"><table>
+  <tr><th>Force</th><th>Direction</th><th>Light plane at 55 m/s and 4°</th></tr>
+  <tr><td>Lift</td><td>Up, at a right angle to the air</td><td>18,041 N</td></tr>
+  <tr><td>Weight</td><td>Down</td><td>10,787 N</td></tr>
+  <tr><td>Thrust</td><td>Forward, from the engine</td><td>1,628 N</td></tr>
+  <tr><td>Drag</td><td>Back, with the air</td><td>1,047 N</td></tr>
+</table></div>
+<p>To fly level at a steady speed, lift must equal weight and thrust must equal drag. Here both lift and thrust are too large, so the aircraft would climb and speed up.</p>
+<p><b>Mass and weight are different.</b> Mass is how much material there is, in kilograms. Weight is how hard gravity pulls on it. Multiply the mass by 9.81 to get the weight: 1,100 kg weighs about 10,790 N.</p>
+<ol class="steps">
+  <li>Read the line under the main results. It says that level flight is at 1.3° pitch.</li>
+  <li>Set <b>Pitch</b> to 1.3°. The lift is now about the same as the weight.</li>
+</ol>
+<p><b>Lift / drag</b> tells you how efficient a design is. At 17.2, every newton of drag comes with 17.2 N of lift. With the engine off, the aircraft would glide about 17 m forward for each metre it sinks.</p>
+
+<h2 id="picture">3. Reading the picture</h2>
+<figure><img src="images/handbook/pressure.webp" width="997" height="555" alt="Light plane coloured by pressure, with wind lines around it"></figure>
+<p>The colour on the aircraft is the pressure of the air, compared with the air far away:</p>
+<ul>
+  <li><b>Blue and purple</b> are low pressure. The surface is sucked outwards.</li>
+  <li><b>Green</b> is close to normal.</li>
+  <li><b>Yellow and red</b> are high pressure. The air pushes on the surface.</li>
+</ul>
+<p>The top of the wing is blue because the air there moves faster, and faster air has a lower pressure. In normal flight, most of the lift comes from this suction on top, not from air pushing on the bottom. The nose is red because the air is brought almost to a stop there.</p>
+<p>The lines show the paths that the air follows. Orange lines are faster than the wind, blue lines are slower. The dots move along the lines in slow motion.</p>
+<p><b>Why does a wing lift?</b> It turns the air downwards. Pushing the air down pushes the wing up. The pressure difference you see is how that push reaches the wing.</p>
+<p>You may have read that the air on top has to hurry to meet the air from below at the back edge. This is not true. The two do not meet, and the air on top arrives first.</p>
+<h3>The tabs on the right</h3>
+<p>Keep the <b>Wind Tunnel</b> tab open and switch between the tabs on the right. Everything is live: change the pitch or the airspeed, and the tunnel and the open tab change with it.</p>
+<ul>
+  <li><b>Tests</b>: lift and drag graphs, with a dot at the pitch you are at now. <b>Run test</b> plays the whole range in the tunnel.</li>
+  <li><b>Balance</b>: whether the aircraft is stable. The tunnel shows its balance point, neutral point and load, seen through the skin.</li>
+  <li><b>Envelope</b>: a dot for the airspeed and load you are at now, inside or outside the limits.</li>
+  <li><b>Structure</b>: the tunnel switches from pressure colours to stress colours, and shows how hard the wing is working. Select another tab to get the pressure back.</li>
+</ul>
+<p>The wing bends in the tunnel whichever tab is open.</p>
+<h3>The swirl behind the wing tips</h3>
+<p>Set <b>Pitch</b> to 8° and select <b>Nose</b> above the picture.</p>
+<figure><img src="images/handbook/nose.webp" width="1001" height="509" alt="Air swirling behind the wing tips, seen from the front"></figure>
+<p>Air escapes from the high pressure under the wing to the low pressure on top, around the tips. This leaves two whirls behind the aircraft. Making them takes energy, and the aircraft feels it as <b>induced drag</b>: the price of making lift. The other part, <b>profile drag</b>, comes from the air rubbing on the surface and closing up behind it.</p>
+
+<h2 id="stall">4. Pitch and stall</h2>
+<p>Pitch is the angle between the aircraft and the oncoming air. In a wind tunnel the air always comes from straight ahead, so pitch is the same as what pilots call the angle of attack.</p>
+<p>More pitch gives more lift, but only up to a point. After that, the air can no longer follow the top of the wing. It leaves the surface, lift stops growing, and drag rises quickly. This is a <b>stall</b>.</p>
+<ol class="steps">
+  <li>Go to <b>Home</b>, then <b>Start</b>, <b>Airfoil</b> and <b>Tapered wing</b>. The Airfoil section shows a cut through the wing.</li>
+  <li>In the <b>Wind Tunnel</b> tab, set <b>Airspeed</b> to 20 m/s and <b>Pitch</b> to 4°.</li>
+  <li>Raise the pitch slowly to 18° and watch the top of the wing near the back edge.</li>
+</ol>
+<div class="graphs">
+  <figure><img src="images/handbook/attached.webp" width="999" height="540" alt="Air following the wing at 4 degrees"><figcaption>4°: the air follows the wing. 23.3 N of lift, 1.1 N of drag.</figcaption></figure>
+  <figure><img src="images/handbook/stalled.webp" width="999" height="540" alt="Air leaving the top of the wing at 18 degrees"><figcaption>18°: the air has left the dark area. 68.9 N of lift, 6.8 N of drag, and 85% of the wing is stalled.</figcaption></figure>
+</div>
+<p><b>A stall comes from too much pitch, not from too little speed.</b> Slow flight leads to a stall because the slower you fly, the more pitch you need to hold the same weight. The light plane flies level at 1.3° at 55 m/s, but needs 11.1° at 30 m/s. At 24.8 m/s it needs all the lift the wing can make. That is its <b>stall speed</b>, the slowest it can fly level.</p>
+
+<h2 id="graphs">5. Reading the graphs</h2>
+<div class="beside">
+<div>
+<p>Open the light plane again, as in lesson 1. The <b>Tests</b> panel shows how lift, drag and lift / drag change with pitch.</p>
+<ul>
+  <li><b>The vertical line and dots</b> are the conditions you have set now.</li>
+  <li><b>Lift</b> is almost a straight line, then bends over as the wing stalls.</li>
+  <li><b>The dashed line</b> is the weight. The aircraft can fly level where the lift crosses it.</li>
+  <li><b>Drag</b> is lowest near zero lift, and rises faster and faster with pitch.</li>
+  <li><b>Lift / drag</b> has a peak. Here it is 17.3 at 4.2°, the most efficient pitch.</li>
+</ul>
+<p>The line of text at the bottom gives the pitch of the stall and the best lift / drag.</p>
+<p>To watch a test instead of reading a graph:</p>
+<ol class="steps">
+  <li>In <b>Change</b>, choose <b>Pitch</b>, from −4° to 22°.</li>
+  <li>Set the time to 10 s and select <b>Run test</b>.</li>
+  <li>Watch the pressure on the wing change while the dots move along the graphs.</li>
+</ol>
+<p>You can test airspeed and altitude in the same way. <b>Export CSV</b> saves the points for a spreadsheet.</p>
+</div>
+<img src="images/handbook/pitch-graphs.webp" width="530" height="1112" alt="Lift, drag and lift / drag against pitch">
+</div>
+
+<h2 id="speed">6. Speed and altitude</h2>
+<p>Keep the light plane at 4° and change only the airspeed:</p>
+<div class="scroll"><table>
+  <tr><th>Airspeed</th><th>Lift</th><th>Drag</th></tr>
+  <tr><td>27.5 m/s</td><td>4,517 N</td><td>273 N</td></tr>
+  <tr><td>55 m/s</td><td>18,041 N</td><td>1,047 N</td></tr>
+  <tr><td>110 m/s</td><td>72,141 N</td><td>3,959 N</td></tr>
+</table></div>
+<p><b>Twice the speed gives about four times the lift and drag.</b> Each second, twice as much air passes the wing, and it is turned twice as fast. This is why fast aircraft can have small wings.</p>
+<p>Now set the airspeed back to 55 m/s and raise the altitude. The air gets thinner, so there is less of it to push on:</p>
+<div class="scroll"><table>
+  <tr><th>Altitude</th><th>Lift at 4°</th><th>Stall speed</th><th>Top speed</th></tr>
+  <tr><td>0 m</td><td>18,041 N</td><td>24.8 m/s</td><td>77.7 m/s</td></tr>
+  <tr><td>5,000 m</td><td>10,838 N</td><td>32.2 m/s</td><td>71.4 m/s</td></tr>
+  <tr><td>10,000 m</td><td>6,087 N</td><td>44.2 m/s</td><td>None</td></tr>
+</table></div>
+<p>The stall speed rises and the top speed falls. At 10,000 m the engine is too weak to keep this aircraft level at any speed. The height where that happens is its ceiling.</p>
+
+<h2 id="size">7. Comparing sizes</h2>
+<p>Lift in newtons does not tell you which wing is better, because a bigger or faster wing always makes more. Engineers divide out the speed, the air and the area. What is left is the <b>lift coefficient</b>, which depends on the shape and the pitch:</p>
+<p class="sum">lift coefficient = lift ÷ (dynamic pressure × wing area)</p>
+<p><b>Dynamic pressure</b> is the push of the moving air: half its density times the airspeed squared. For the light plane, 18,041 ÷ (1,852.81 × 16.133) = 0.60. The drag coefficient is worked out in the same way. Both are in <b>View</b>, <b>Results</b>.</p>
+<p>Two wings of the same shape still behave a little differently at different sizes. Air is slightly sticky, and this matters more to a small, slow wing than to a large, fast one. The <b>Reynolds number</b> measures it: airspeed times chord, divided by how sticky the air is for its density. A higher number usually means less drag for the size and a later stall.</p>
+<div class="scroll"><table>
+  <tr><th>Aircraft</th><th>Reynolds number</th></tr>
+  <tr><td>The 1 m model in lesson 9, at 20 m/s</td><td>184,507</td></tr>
+  <tr><td>Light plane at 55 m/s</td><td>5.6 million</td></tr>
+</table></div>
+<p>So a small model in a real wind tunnel does not behave exactly like the full-size aircraft. In Aerowright you can test at the real size.</p>
+
+<h2 id="wing">8. Shaping a wing</h2>
+<p>The shape you see when you cut through a wing is its <b>airfoil</b>. Aerowright uses the NACA four-digit airfoils. In <b>2412</b>:</p>
+<ul>
+  <li><b>2</b> is the camber: the wing is curved by 2% of its chord. The chord is its length from front to back.</li>
+  <li><b>4</b> is where the curve is greatest: 40% of the way back.</li>
+  <li><b>12</b> is the thickness: 12% of the chord.</li>
+</ul>
+<p>Open the <b>Tapered wing</b> from lesson 4, at 20 m/s and 4°. Make one change in <b>Properties</b>, read the results, then undo it with Ctrl+Z before the next.</p>
+<div class="scroll"><table>
+  <tr><th>Change</th><th>Lift</th><th>Drag</th><th>Lift / drag</th><th>Most lift</th></tr>
+  <tr><td>None (NACA 2412, 1.2 m span)</td><td>23.3 N</td><td>1.10 N</td><td>21.1</td><td>70 N</td></tr>
+  <tr><td>Span 2.4 m</td><td>55.0 N</td><td>1.95 N</td><td>28.3</td><td>141 N</td></tr>
+  <tr><td>No camber: NACA 0012</td><td>13.8 N</td><td>0.77 N</td><td>17.9</td><td>58 N</td></tr>
+  <tr><td>More camber: NACA 4412</td><td>32.6 N</td><td>1.61 N</td><td>20.3</td><td>76 N</td></tr>
+  <tr><td>Thicker: NACA 2415</td><td>24.0 N</td><td>1.18 N</td><td>20.4</td><td>74 N</td></tr>
+  <tr><td>Sweep 35°</td><td>21.4 N</td><td>1.01 N</td><td>21.2</td><td>71 N</td></tr>
+</table></div>
+<ul>
+  <li><b>Span</b> does the most. Twice the span has twice the area, yet it lifts more than twice as much for less than twice the drag. The tips, where air escapes, are a smaller part of the wing. This is why gliders have long, thin wings.</li>
+  <li><b>Camber</b> gives more lift at the same pitch, and more lift before the stall. It suits slow aircraft.</li>
+  <li><b>Thickness</b> gives more lift before the stall, for a little more drag. It also leaves room for a strong spar.</li>
+  <li><b>Sweep</b> gives a little less lift. Fast aircraft use it to delay the extra drag near the speed of sound. Aerowright does not calculate that drag, so you will not see the benefit here.</li>
+</ul>
+<p>You can also drag the coloured handles in the <b>3D Editor</b>. To use a wing on an aircraft, select <b>Save to My wings</b> or <b>Put on a plane</b>.</p>
+
+<h2 id="build">9. Building an aircraft</h2>
+<p>This time, start with nothing.</p>
+<ol class="steps">
+  <li>Go to <b>Home</b>, <b>Start</b>, <b>Airframe</b> and <b>Nothing</b>.</li>
+  <li>Select <b>Add part</b>, then <b>Body</b>. Do the same for <b>Wing</b>, <b>Tail</b>, <b>Fin</b> and <b>Engine: propeller</b>, in this order. Each part is placed and sized to suit the others.</li>
+  <li>In the <b>Wind Tunnel</b> tab, check that the airspeed is 20 m/s and the pitch is 4°.</li>
+</ol>
+<p>You now have a model aircraft with a 1.06 m wing. Its mass is 1.9 kg, worked out from its parts. Each part has a job:</p>
+<ul>
+  <li><b>The wing</b> makes the lift.</li>
+  <li><b>The tail</b> keeps the nose from swinging up or down, like the feathers of an arrow.</li>
+  <li><b>The fin</b> does the same from side to side.</li>
+  <li><b>The engine</b> makes the thrust that overcomes the drag.</li>
+</ul>
+<p>It makes 19.6 N of lift and weighs about 19 N, so it can hold itself up. Whether it is easy to fly is another question.</p>
+
+<h2 id="balance">10. Making it stable</h2>
+<p>A stable aircraft corrects itself. If a gust lifts the nose, the nose comes back down without the pilot doing anything. Two points decide this:</p>
+<ul>
+  <li><b>The balance point</b> is where the mass is centred. The aircraft turns around it.</li>
+  <li><b>The neutral point</b> is where the extra lift acts when the nose goes up.</li>
+</ul>
+<p>If the neutral point is behind the balance point, the extra lift pushes the back up and the nose down again, so the aircraft is stable. If it is in front, the extra lift pushes the nose up even more, and the aircraft flips. The distance between them, as a share of the wing's chord, is the <b>margin</b>. Most aircraft have a margin of 5 to 25%.</p>
+<p>Open the <b>Balance</b> tab with the aircraft from lesson 9. In the tunnel, select <b>Left side</b> to see both points on the aircraft. The margin is 120.8%. That is far too stable: it is so nose-heavy that the tail would have to push down very hard to hold the nose up.</p>
+<ol class="steps">
+  <li>Drag the <b>Load</b> slider to 60%. This moves the battery or cargo back, and the balance point follows it.</li>
+  <li>Select the wing in the parts list. In <b>Properties</b>, set <b>Along the body</b> to 22%. This moves the neutral point forward.</li>
+</ol>
+<div class="graphs panels">
+  <figure><img src="images/handbook/balance-before.webp" width="529" height="740" alt="Balance panel before the changes"><figcaption>Before: a margin of 120.8%.</figcaption></figure>
+  <figure><img src="images/handbook/balance-after.webp" width="529" height="740" alt="Balance panel after the changes"><figcaption>After: a margin of 17.1%.</figcaption></figure>
+</div>
+<p>There is one more thing to set. Left alone, the aircraft settles at the <b>hands-off pitch</b>, now 13.1°. That is close to the stall. Select <b>Trim the tail</b> to tilt the tail so that it flies level near 20 m/s by itself. The hands-off pitch becomes 1.9°.</p>
+<figure><img src="images/handbook/built.webp" width="1600" height="975" alt="The finished model aircraft in the wind tunnel"><figcaption>The finished aircraft: stable, trimmed, and able to fly from 12.9 to 60.6 m/s.</figcaption></figure>
+
+<h2 id="envelope">11. How hard it can pull</h2>
+<div class="beside">
+<div>
+<p>In a turn or a pull-up, the wing has to make more lift than the weight. The <b>load</b> is lift divided by weight, in g. Level flight is 1 g. A level turn banked at 60° is 2 g, and you feel twice as heavy.</p>
+<p>Open the light plane again and select the <b>Envelope</b> tab. The shaded area is where it can fly.</p>
+<ul>
+  <li><b>The blue curve is the stall.</b> To its left, the aircraft is too slow to make that much lift.</li>
+  <li><b>The orange lines are the strength.</b> Beyond them, the load is more than this kind of aircraft has to be built for. For a normal light aircraft that is 3.8 g.</li>
+  <li><b>The grey line is the top speed.</b></li>
+  <li><b>The black diamond</b> is where you are now.</li>
+</ul>
+<p>The corner where the blue and orange lines meet is the <b>manoeuvring speed</b>, 48.3 m/s here. Below it, the wing stalls before it can be overloaded. Above it, pulling too hard can damage the aircraft. This is why pilots slow down in rough air.</p>
+<ol class="steps">
+  <li>At 55 m/s, set the pitch to 12°. The load is 3.53 g, inside the limit.</li>
+  <li>Set the pitch to 14°. The load is 3.93 g and <b>Now</b> says <b>Overloaded</b>.</li>
+  <li>Set the airspeed to 40 m/s and the pitch to 24°. <b>Now</b> says <b>Stalled</b>, at only 2.56 g.</li>
+</ol>
+</div>
+<img src="images/handbook/envelope.webp" width="530" height="1112" alt="Envelope panel of the light plane">
+</div>
+
+<h2 id="bending">12. How far the wing bends</h2>
+<p>The orange line in the last lesson is a rule for all aircraft of that kind. The <b>Structure</b> tab checks your own wing. Inside it is a <b>spar</b>, a beam that carries the load from the tips to the body. When the wing lifts, the top of the spar is squeezed and the bottom is stretched. This is <b>stress</b>, the force on each bit of material.</p>
+<ol class="steps">
+  <li>With the light plane, select the <b>Structure</b> tab and the <b>3D Editor</b> tab.</li>
+  <li>In <b>Properties</b>, under <b>Test conditions</b>, set the airspeed to 55 m/s and the pitch to 10°. The load on the wing is 2.90 g and the tips rise 0.39 m.</li>
+</ol>
+<figure><img src="images/handbook/structure.webp" width="1553" height="1112" alt="Structure panel with the bent wing coloured by stress"><figcaption>The colours show the stress. The highest is 218 MPa, next to the body. The spar breaks at 441 MPa.</figcaption></figure>
+<p>Two limits matter. Above the <b>allowed load</b>, 3.87 g here, the wing may stay bent. At 1.5 times that, the <b>breakage load</b> of 5.81 g, it breaks. Real aircraft keep the same safety factor of 1.5.</p>
+<p>In lesson 8, a longer wing was better in every way. Here is the cost:</p>
+<ol class="steps">
+  <li>Select the wing. In <b>Properties</b>, set <b>Span</b> to 16,500 mm, which is 1.5 times longer. The same spar is now only allowed 1.92 g, half of what it was.</li>
+  <li>Select <b>Size the spar</b> to make it strong enough again. Its mass goes from 25 kg to 52 kg.</li>
+</ol>
+<p>Every real wing is a compromise between low drag and low mass.</p>
+
+<h2 id="method">13. How it is calculated</h2>
+<p>Each time you change something, Aerowright works through these steps:</p>
+<ol>
+  <li><b>The air.</b> The altitude gives the temperature, pressure and density, from the standard atmosphere used in aviation.</li>
+  <li><b>The airfoil.</b> The outline is split into many short, straight panels. The app finds the flow that goes around all of them without passing through, and leaves the back edge smoothly. This gives the pressure.</li>
+  <li><b>The thin layer at the surface.</b> Air sticks to the surface and slows down the air next to it. This boundary layer gives the friction. Where it can no longer follow the surface, it separates, and the wing stalls.</li>
+  <li><b>The whole aircraft.</b> The wing, tail and fin are covered with a grid of small whirls that turn the air as the real surfaces would. This gives the lift of each part, the swirl at the tips, and the effect of the wing on the tail.</li>
+  <li><b>The body and engines.</b> Their drag comes from their surface area and how slender they are.</li>
+  <li><b>The flight.</b> The lift, drag, mass and thrust together give the stall speed, top speed, climb, balance, envelope and bending.</li>
+</ol>
+<h3>Live air</h3>
+<p>In the Airfoil section, <b>Live air</b> works in a completely different way. It fills the tunnel with millions of small cells and moves the air from cell to cell, thousands of times. You can watch the flow start and the wake form.</p>
+<figure><img src="images/handbook/live.webp" width="1026" height="772" alt="Live air around a wing"></figure>
+<p>Its air is much stickier than real air, with a Reynolds number of about 1,000. Real air would need far more cells than a graphics card can hold. That is why its lift is lower and its drag higher than in <b>Real speed</b>. Use live air to see how air moves, and Real speed for the numbers.</p>
+
+<h2 id="trust">14. How far to trust it</h2>
+<p>Every simulator is a simplified version of the real thing. Aerowright has been compared with published wind tunnel and flight measurements:</p>
+<div class="scroll"><table>
+  <tr><th>Result</th><th>How good it is</th></tr>
+  <tr><td>Lift of a wing below the stall</td><td>Reliable, for airfoils up to about 16% thick</td></tr>
+  <tr><td>Drag of a wing</td><td>Usually a little too low</td></tr>
+  <tr><td>Most lift, and stall speed</td><td>Good for a wing alone, too optimistic for a whole aircraft</td></tr>
+  <tr><td>Drag of a whole aircraft</td><td>34 to 45% too low. Real aircraft have gaps, rivets, windows and cooling air</td></tr>
+  <tr><td>Top speed and climb</td><td>Too high, because the drag is too low</td></tr>
+  <tr><td>Anything near the speed of sound</td><td>Do not rely on it</td></tr>
+</table></div>
+<p><b>Comparing two designs is more reliable than one number.</b> If you change the wing and the drag falls by 10%, the direction and rough size of the change can be trusted more than the drag itself, because both designs have similar errors.</p>
+<p>The graphs and percent errors are on the <a href="validation.html">validation page</a>. Do not use the results to build an aircraft that carries people.</p>
+
+<h2 id="problems">When something looks wrong</h2>
+<div class="scroll"><table>
+  <tr><th>What you see</th><th>What to do</th></tr>
+  <tr><td>No stall speed or top speed</td><td>The aircraft needs a wing and a mass. Turn on <b>Auto</b> beside the mass, or type one in the box.</td></tr>
+  <tr><td>Top speed: None</td><td>The engine is too weak at this altitude. Fly lower, or give it more power.</td></tr>
+  <tr><td>Stable: No</td><td>Move the load forward, move the wing back, or make the tail larger.</td></tr>
+  <tr><td>Hands-off pitch: None</td><td>The aircraft does not settle at a pitch that makes lift. Make it stable first, then select <b>Trim the tail</b>.</td></tr>
+  <tr><td>The lift is negative</td><td>The pitch is too low. With a curved airfoil, the lift reaches zero at a pitch slightly below 0°.</td></tr>
+  <tr><td>The graphs look rough for a moment</td><td>This is normal. A quick curve is drawn first and then refined.</td></tr>
+  <tr><td>A part is lost or the view is odd</td><td>Press <b>F</b> to fit the design in the view. <b>Ctrl+Z</b> undoes the last change.</td></tr>
+</table></div>
+<p>The app also has a tutorial that points at each control. Select <b>Tutorial</b> on the home screen.</p>
+
+<h2 id="glossary">Glossary</h2>
+<dl>
+  <dt>Airfoil</dt><dd>The shape of a cut through a wing.</dd>
+  <dt>Angle of attack</dt><dd>The angle between the wing and the oncoming air. Called pitch in Aerowright.</dd>
+  <dt>Balance point</dt><dd>Where the mass of the aircraft is centred. Also called the centre of gravity.</dd>
+  <dt>Boundary layer</dt><dd>The thin layer of slowed air next to a surface.</dd>
+  <dt>Camber</dt><dd>How curved an airfoil is.</dd>
+  <dt>Chord</dt><dd>The length of a wing from its front edge to its back edge.</dd>
+  <dt>Drag</dt><dd>The force that holds an aircraft back.</dd>
+  <dt>Dynamic pressure</dt><dd>The push of moving air: half the density times the airspeed squared.</dd>
+  <dt>Induced drag</dt><dd>The drag that comes from making lift.</dd>
+  <dt>Lift</dt><dd>The force at a right angle to the air that holds an aircraft up.</dd>
+  <dt>Lift coefficient</dt><dd>Lift with the speed, air density and wing area divided out.</dd>
+  <dt>Load</dt><dd>Lift divided by weight, in g. In the Balance tab, the people, fuel or cargo on board.</dd>
+  <dt>Margin</dt><dd>How far the balance point is ahead of the neutral point. Larger means more stable.</dd>
+  <dt>Neutral point</dt><dd>Where the extra lift acts when the pitch changes.</dd>
+  <dt>Reynolds number</dt><dd>A measure of size and speed that tells how sticky the air seems to a wing.</dd>
+  <dt>Root and tip</dt><dd>The inner and outer ends of a wing.</dd>
+  <dt>Span</dt><dd>The distance from one wing tip to the other.</dd>
+  <dt>Spar</dt><dd>The beam inside a wing that carries its load.</dd>
+  <dt>Stall</dt><dd>When the air leaves the top of the wing and the lift stops growing.</dd>
+  <dt>Stress</dt><dd>The force on each bit of material.</dd>
+  <dt>Sweep</dt><dd>How far a wing is angled towards the tail.</dd>
+  <dt>Trim</dt><dd>Tilting the tail so that the aircraft holds its pitch by itself.</dd>
+</dl>
+</div>
+</main>
+<footer><div class="in"><a class="name" href="index.html"><img src="images/logo.svg" alt="Aerowright" width="246" height="38"></a><p class="copyright">© 2026 <br>Marsaad Khan</p><nav><ul><li><a href="index.html">Home</a></li><li><a href="download.html">Download</a></li><li><a href="handbook.html">Handbook</a></li><li><a href="documentation.html">Documentation</a></li><li><a href="validation.html">Validation</a></li><li><a href="about.html">About</a></li></ul><ul><li><a href="privacy.html">Privacy Policy</a></li><li><a href="terms.html">Terms of Use</a></li></ul></nav></div></footer>
+</body>
+</html>

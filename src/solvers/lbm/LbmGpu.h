@@ -1,7 +1,6 @@
 #pragma once
-// Particle wind tunnel on the GPU (OpenGL 4.6 compute shader). Same method
-// and same arithmetic as LbmCpu; shaders/lbm/lbm_step.comp holds the step.
-// Needs a current OpenGL 4.3+ context on the calling thread.
+// Live air on the graphics card. It does the same as LbmCpu, but far faster. The step itself is in
+// shaders/lbm/lbm_step.comp. Needs OpenGL 4.3 or newer.
 
 #include <vector>
 #include <glm/vec2.hpp>
@@ -26,8 +25,7 @@ GpuLimits queryGpuLimits();
 
 class LbmGpu final : public LbmSolver {
 public:
-    // Returns nullptr and fills `error` if the GPU can't hold this tunnel or
-    // the shader doesn't build.
+    // Gives back nothing and fills `error` if the graphics card can't do this.
     static std::unique_ptr<LbmGpu> create(const LbmDomain& domain, const std::filesystem::path& shaderDir, std::string& error);
     ~LbmGpu() override;
     LbmGpu(const LbmGpu&) = delete;
@@ -41,24 +39,22 @@ public:
     void readDistributions(std::vector<float>& out) override;
     std::string name() const override { return "GPU"; }
 
-    // Waits until the GPU has finished all queued steps (for timing).
+    // Waits for the graphics card to finish, for timing.
     void finish() const { glFinish(); }
     [[nodiscard]] std::size_t gpuBytes() const { return gpuBytes_; }
 
-    // Colours one slice into `texture` (RGBA8, at least nx wide): axis 2 =
-    // the slice z = index (nx by ny), axis 1 = the slice y = index (nx by nz).
-    // mode 0 speed, 1 swirl (red counterclockwise on screen). `scale` = 1 /
-    // the value drawn at full colour. False if the slice shader is missing.
-    // fillSolid: solid cells take the colour of the air beside them (for a smooth outline drawn on top).
+    // Draws one slice into `texture`. axis 2 = seen from above, axis 1 = seen from the side;
+    // `index` is which slice.
+    // mode 0 = speed, 1 = spin. `scale` = 1 / the value drawn in full colour.
+    // fillSolid: solid cells take the colour of the air beside them.
+    // False if it can't be drawn.
     bool drawSlice(GLuint texture, int axis, int index, int mode, float scale, bool fillSolid = false);
-    // Smoke on the same slice: moves the tracer particles by `steps` time
-    // steps of air motion and draws them into `texture`. reset = scatter them
-    // along their release lines again (after the slice moves).
-    // `inflowSpeed` (lattice units) spreads each line's releases over one trip through the tunnel.
+    // Draws smoke on the same slice, after moving it on by `steps`. reset = start again, for when
+    // the slice has moved.
+    // `inflowSpeed` spreads the smoke evenly over the tunnel.
     bool drawSmoke(GLuint texture, int axis, int index, float steps, bool reset, float inflowSpeed);
-    // Asks drawSlice to also keep the slice's in-plane air velocity;
-    // fetchSliceVelocity() hands it over once the GPU is done (never waits):
-    // (along x, up) per picture cell, [x + up * nx], solids = 1e30.
+    // Asks drawSlice to save the speeds of the air too. fetchSliceVelocity() hands them over when
+    // they are ready, and never waits. 1e30 = solid.
     void keepSliceVelocity(bool on) { keepVelocity_ = on; }
     bool fetchSliceVelocity(std::vector<glm::vec2>& out);
 

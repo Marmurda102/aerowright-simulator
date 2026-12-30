@@ -1,6 +1,6 @@
 #pragma once
-// Runs f(0) .. f(n - 1) spread over the computer's cores. Each f(i) must only
-// write to its own results (no shared state without a lock).
+// Shares work between the computer's cores: runs f(0) to f(n - 1), several at once. Each one may
+// only write to its own result.
 
 #include <algorithm>
 #include <atomic>

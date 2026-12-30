@@ -16,7 +16,7 @@ bool CylinderZ::inside(const glm::dvec3& p) const {
 }
 
 double CylinderZ::entry(const glm::dvec3& a, const glm::dvec3& b) const {
-    // |a + t (b - a) - c|^2 = r^2 in the xy plane; a is outside, so the first root is the entry.
+    // Where the line from a to b first meets the circle.
     const double ex = a.x - cx_, ey = a.y - cy_;
     const double dx = b.x - a.x, dy = b.y - a.y;
     const double A = dx * dx + dy * dy;
@@ -105,16 +105,16 @@ void LbmDomain::finalize() {
                 q.fill(-1.0f);
                 bool touches = false;
                 for (int i = 1; i < kQ; ++i) {
-                    // Neighbour the packet in direction i streams in from.
+                    // The cell that air moving in direction i comes from.
                     int sx = x - kCx[i], sy = y - kCy[i], sz = z - kCz[i];
                     if (sx < 0 || sx >= nx()) {
-                        if (config_.edgeX != EdgeX::Periodic) continue;  // inlet/outlet cells, never solid
+                        if (config_.edgeX != EdgeX::Periodic) continue;  // the way in and the way out are never solid
                         sx = wrap(sx, nx());
                     }
                     if (sy < 0 || sy >= ny()) {
-                        if (config_.edgeY == Edge::Wall) continue;  // domain wall, handled by the solver
-                        // Mirror: the cell beyond is the image of the edge row; the shape
-                        // itself reaches across the mirror, so the link geometry below is exact.
+                        if (config_.edgeY == Edge::Wall) continue;  // a wall of the tunnel, handled elsewhere
+                        // Beyond a mirror is the image of the edge row. The shape itself reaches
+                        // across it, so the distances below are still exact.
                         sy = config_.edgeY == Edge::Mirror ? (sy < 0 ? -1 - sy : 2 * ny() - 1 - sy) : wrap(sy, ny());
                     }
                     if (sz < 0 || sz >= nz()) {
@@ -122,7 +122,7 @@ void LbmDomain::finalize() {
                         sz = wrap(sz, nz());
                     }
                     if (flags_[index(sx, sy, sz)] != kSolid) continue;
-                    // Where the surface cuts the link (unwrapped coordinates).
+                    // How far along the way the surface is.
                     const glm::dvec3 a(x, y, z);
                     const glm::dvec3 b(x - kCx[i], y - kCy[i], z - kCz[i]);
                     double best = 2.0;
@@ -130,7 +130,7 @@ void LbmDomain::finalize() {
                         const double t = shape->entry(a, b);
                         if (t >= 0.0) best = std::min(best, t);
                     }
-                    q[i] = static_cast<float>(best <= 1.0 ? best : 0.5);  // 0.5: plain halfway bounce-back
+                    q[i] = static_cast<float>(best <= 1.0 ? best : 0.5);  // 0.5: the wall is taken to be halfway
                     touches = true;
                 }
                 if (!touches) continue;

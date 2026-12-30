@@ -1,6 +1,7 @@
 #include "app/ProjectFile.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 
@@ -16,12 +17,13 @@ namespace {
 using nlohmann::json;
 
 constexpr const char* kFormatName = "aerowright-project";
+constexpr std::array<const char*, 4> kMaterialNames = {"aluminium", "carbon", "wood", "steel"};  // as WingMaterial
 constexpr const char* kJsonEntry = "project.json";
 constexpr std::size_t kMaxFileBytes = 512u * 1024u * 1024u;  // whole .awproj
 constexpr std::size_t kMaxJsonBytes = 64u * 1024u * 1024u;   // project.json inside it
 
-// Missing keys keep the default, so files from older versions still open
-// when new settings are added. A key with the wrong type is an error.
+// A missing value keeps its normal setting, so old files still open. A value of the wrong kind is
+// an error.
 void read(const json& obj, const char* key, double& out) {
     if (const auto it = obj.find(key); it != obj.end()) out = it->get<double>();
 }
@@ -117,7 +119,7 @@ json partToJson(const Part& part) {
     return j;
 }
 
-// Reads an airfoil group; false (with error) for a type this version can't make.
+// Reads an airfoil. False if this version doesn't know its type.
 bool readAirfoil(const json& af, Naca4Params& out, std::string& error) {
     const std::string type = af.value("type", std::string("naca4"));
     if (type != "naca4") {
@@ -174,10 +176,9 @@ std::string projectToJson(const Project& p) {
         {"units", "SI: lengths in m, speeds in m/s, temperatures in K; angles in degrees; "
                   "airfoil sizes as fractions of chord"},
         {"project",
-         {{"name", p.name}, {"mass", p.mass}, {"massAuto", p.massAuto}, {"massScale", p.massScale}, {"section", p.kind == DesignKind::Airframe ? "airframe" : "airfoil"}, {"airfoilPointsPerSide", p.airfoilPointsPerSide}, {"parts", parts}, {"conditions", conditions}, {"tunnel", tunnel}}},
+         {{"name", p.name}, {"mass", p.mass}, {"massAuto", p.massAuto}, {"massScale", p.massScale}, {"loadAt", p.loadAt}, {"strength", p.strength == StrengthClass::Aerobatic ? "aerobatic" : p.strength == StrengthClass::Airliner ? "airliner" : "normal"}, {"spar", {{"material", kMaterialNames[static_cast<std::size_t>(p.spar.material)]}, {"width", p.spar.width}, {"cap", p.spar.cap}}}, {"section", p.kind == DesignKind::Airframe ? "airframe" : "airfoil"}, {"airfoilPointsPerSide", p.airfoilPointsPerSide}, {"parts", parts}, {"conditions", conditions}, {"tunnel", tunnel}}},
     };
-    // nlohmann/json writes the shortest digits that read back as the exact
-    // same double, so nothing is lost or rounded on a save / open round trip.
+    // Numbers are written so that they read back exactly the same.
     return doc.dump(2);
 }
 
@@ -211,6 +212,21 @@ bool readProjectJson(std::string_view text, Project& out, std::string& error) {
         read(proj, "mass", p.mass);
         read(proj, "massAuto", p.massAuto);  // files from before 1.0.2 keep the mass they were saved with
         read(proj, "massScale", p.massScale);
+        read(proj, "loadAt", p.loadAt);
+        std::string strength;
+        read(proj, "strength", strength);
+        p.strength = strength == "aerobatic" ? StrengthClass::Aerobatic : strength == "airliner" ? StrengthClass::Airliner : StrengthClass::Normal;
+        if (const auto it = proj.find("spar"); it != proj.end() && it->is_object()) {
+            std::string material;
+            read(*it, "material", material);
+            for (std::size_t i = 0; i < kMaterialNames.size(); ++i) {
+                if (material == kMaterialNames[i]) p.spar.material = static_cast<WingMaterial>(i);
+            }
+            read(*it, "width", p.spar.width);
+            read(*it, "cap", p.spar.cap);
+            p.spar.width = std::isfinite(p.spar.width) ? std::clamp(p.spar.width, 0.02, 0.60) : SparDesign{}.width;
+            p.spar.cap = std::isfinite(p.spar.cap) ? std::clamp(p.spar.cap, 0.0, 2.0) : 0.0;
+        }
         std::string sectionName;
         read(proj, "section", sectionName);
         p.kind = sectionName == "airframe" ? DesignKind::Airframe : DesignKind::Airfoil;
@@ -266,7 +282,7 @@ bool readProjectJson(std::string_view text, Project& out, std::string& error) {
                 p.parts.push_back(std::move(part));
             }
         } else {
-            // Version 1: one wing.
+            // Files from version 1 hold only one wing.
             const json& af = section(proj, "airfoil");
             if (!readAirfoil(af, p.parts.front().airfoil, error)) return false;
             read(af, "pointsPerSide", p.airfoilPointsPerSide);
@@ -321,11 +337,12 @@ bool readProjectJson(std::string_view text, Project& out, std::string& error) {
         error = "project.json has an impossible value: " + problem + ".";
         return false;
     }
-    // Resolution settings outside what the app can draw are pulled into range.
+    // Drawing detail outside the limits is moved to the nearest one.
     p.airfoilPointsPerSide = std::clamp(p.airfoilPointsPerSide, kMinAirfoilPoints, kMaxAirfoilPoints);
     for (Part& part : p.parts) part.wing.spanStations = std::clamp(part.wing.spanStations, kMinSpanStations, kMaxSpanStations);
     p.mass = std::isfinite(p.mass) ? std::clamp(p.mass, 0.0, 1.0e6) : 0.0;
     p.massScale = std::isfinite(p.massScale) ? std::clamp(p.massScale, kMinMassScale, kMaxMassScale) : 1.0;
+    p.loadAt = std::isfinite(p.loadAt) ? std::clamp(p.loadAt, 0.0, 1.0) : kDefaultLoadAt;
     for (Part& part : p.parts) {
         for (int i = 0; i < 3; ++i) part.position[i] = std::clamp(part.position[i], -1.0e4, 1.0e4);  // [m]
         if (part.isBody()) clampBody(part.body);

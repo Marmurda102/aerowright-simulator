@@ -26,7 +26,7 @@ std::string designKey(const Project& project) {
 double roughWingLift(const Project& project, const WingGeometry& geometry) {
     const double pi = std::numbers::pi;
     const double m = project.main().airfoil.maxCamber, pc = project.main().airfoil.maxCamberPosition;
-    // Zero-lift angle: alpha0 = -(1/pi) * integral of dz/dx (cos(theta) - 1) over theta in (0, pi).
+    // The angle at which this airfoil makes no lift. (thin airfoil theory)
     double alpha0 = 0.0;
     if (m > 0.0 && pc > 0.0 && pc < 1.0) {
         const int n = 2000;
@@ -81,7 +81,7 @@ bool TunnelSession::startGpu(const std::filesystem::path& shaderDir, std::string
     glTextureParameteri(texture_, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     picW_ = texW_;
     picH_ = d.ny();
-    // About 3 million cell updates a frame: ~10 ms on the Arc 140V.
+    // As much work as fits in a frame: about 10 ms on an Intel Arc 140V.
     stepsPerFrame_ = std::clamp(static_cast<int>(3.0e6 / static_cast<double>(d.cellCount())), 1, 400);
     rateClock_ = glfwGetTime();
     return true;
@@ -122,9 +122,9 @@ void TunnelSession::advance() {
         const double S = std::max(shape_->referenceArea, 1e-12);
         cl_ = lift / (q * S);
         cd_ = drag / (q * S);
-        // Average over about 2 chord lengths of travel, so the readout is steady.
+        // The average while the air moves about 2 chords, so the numbers don't jump.
         const double chordCells = std::max(shape_->shapeHi.x - shape_->shapeLo.x, 1.0);
-        const double window = 2.0 * chordCells / shape_->latticeSpeed;  // steps
+        const double window = 2.0 * chordCells / shape_->latticeSpeed;  // in steps
         const double k = std::min(1.0, static_cast<double>(stepsPerFrame_) / window);
         liftAvg_ += (t_.empty() ? 1.0 : k) * (lift - liftAvg_);
         dragAvg_ += (t_.empty() ? 1.0 : k) * (drag - dragAvg_);
@@ -137,7 +137,7 @@ void TunnelSession::advance() {
         cd_ = coef * f.x;
         cl_ = coef * f.y;
         lift_.add(t, cl_);
-        // Drag peak over the last 3 lift periods.
+        // The highest drag in the last 3 swings.
         const auto& ps = lift_.periods();
         if (ps.size() >= 3) {
             const double from = (ps.end() - 3)->start;
@@ -163,7 +163,7 @@ void TunnelSession::updatePicture(int mode, int view, double slice, bool smoke, 
     float scale = 1.0f;
     if (!shape_) {
         const auto& run = *cylinder_;
-        const double peak = 1.5 * run.meanSpeedLu * (run.spanLu > 1.0 ? 1.5 : 1.0);  // inflow peak, lattice units
+        const double peak = 1.5 * run.meanSpeedLu * (run.spanLu > 1.0 ? 1.5 : 1.0);  // the fastest air coming in, on the grid
         scale = mode == 0 ? static_cast<float>(1.0 / (1.6 * peak)) : static_cast<float>(run.diameterLu / (5.0 * peak));
         index = static_cast<int>(std::lround(run.zMid));
     } else {
@@ -172,7 +172,7 @@ void TunnelSession::updatePicture(int mode, int view, double slice, bool smoke, 
         const double chordCells = std::max(run.shapeHi.x - run.shapeLo.x, 1.0);
         scale = mode == 0 ? static_cast<float>(1.0 / (1.6 * u)) : static_cast<float>(chordCells / (6.0 * u));
         if (view == 0) {
-            // Across the span: root is world y = 0, tip is the shape's +y edge.
+            // Along the wing, from its inner end to its tip.
             const double root = -run.origin.y / run.dx;
             const double y = root + std::clamp(slice, 0.0, 1.0) * (run.shapeHi.y - root);
             axis = 1;
@@ -184,7 +184,7 @@ void TunnelSession::updatePicture(int mode, int view, double slice, bool smoke, 
     picH_ = axis == 1 ? d.nz() : d.ny();
     axis_ = axis;
     if (shape_ && (axis != outlineAxis_ || index != outlineIndex_)) buildOutline(axis, index);
-    // Swirl at full colour, the same for the picture and the lines.
+    // The spin that gets full colour, the same for the picture and the lines.
     if (!shape_) {
         const auto& run = *cylinder_;
         const double peak = 1.5 * run.meanSpeedLu * (run.spanLu > 1.0 ? 1.5 : 1.0);
@@ -192,8 +192,7 @@ void TunnelSession::updatePicture(int mode, int view, double slice, bool smoke, 
     } else {
         swirlScale_ = static_cast<float>(std::max(shape_->shapeHi.x - shape_->shapeLo.x, 1.0) / (6.0 * shape_->latticeSpeed));
     }
-    // While the wind is still coming up the air is nearly still, and lines
-    // (which follow direction only) would trace leftover pressure ripples.
+    // At the start the air hardly moves, so lines would only follow leftover ripples.
     lines = lines && startProgress() >= kLinesFrom;
     solver_->keepSliceVelocity(lines);
     if (!lines) {
@@ -252,9 +251,8 @@ TunnelSession::Crop TunnelSession::pictureCrop() const {
 }
 
 void TunnelSession::buildOutline(int axis, int index) {
-    // Cut every triangle with the slice plane (y = index or z = index). Each
-    // crossing point belongs to a mesh edge, so neighbouring triangles share
-    // it exactly and the pieces chain into closed loops.
+    // Finds the outline where the slice cuts the shape: cut every triangle, and join the pieces
+    // into loops.
     outlineAxis_ = axis;
     outlineIndex_ = index;
     outline_.clear();
@@ -262,9 +260,8 @@ void TunnelSession::buildOutline(int axis, int index) {
     const auto& v = run.latticeVertices;
     const auto& tri = run.indices;
     const double c = index;
-    // Weld points that sit in the same place (the wing's upper and lower
-    // surfaces meet at the trailing edge without sharing points), so the
-    // pieces join into whole loops.
+    // Join points in the same place. The top and bottom of a wing meet at the back edge without
+    // sharing any.
     std::vector<std::uint32_t> same(v.size());
     {
         std::map<std::array<long long, 3>, std::uint32_t> first;
@@ -276,7 +273,7 @@ void TunnelSession::buildOutline(int axis, int index) {
     const auto coord = [&](std::uint32_t k) { return axis == 1 ? v[k].y - c : v[k].z - c; };
     const auto key = [](std::uint32_t a, std::uint32_t b) { return a < b ? (static_cast<std::uint64_t>(a) << 32) | b : (static_cast<std::uint64_t>(b) << 32) | a; };
     std::unordered_map<std::uint64_t, glm::vec2> point;
-    std::unordered_map<std::uint64_t, std::vector<std::uint64_t>> links;  // edge -> edges it joins
+    std::unordered_map<std::uint64_t, std::vector<std::uint64_t>> links;  // which edges are joined
     for (std::size_t t = 0; t + 2 < tri.size(); t += 3) {
         std::uint64_t hit[2];
         int n = 0;
@@ -320,9 +317,8 @@ void TunnelSession::buildOutline(int axis, int index) {
 }
 
 void TunnelSession::traceLines(int rows) {
-    // Flow lines from the slice velocity: each follows the air's direction
-    // from a seed on the left of the shown area, in half-cell midpoint steps,
-    // until it hits a solid or leaves the shown area.
+    // Air lines: start on the left and follow the air in half-cell steps, until the line hits
+    // something or leaves the picture.
     const int nx = texW_;
     if (rows <= 0 || sliceVel_.size() < static_cast<std::size_t>(nx) * static_cast<std::size_t>(rows)) return;
     const auto vel = [&](int h, int v) {

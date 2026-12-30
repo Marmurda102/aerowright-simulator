@@ -44,7 +44,7 @@ void ModelPicture::setMesh(const Mesh& mesh) {
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo_);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(mesh.indices.size() * sizeof(std::uint32_t)), mesh.indices.data(),
                  GL_STATIC_DRAW);
-    glDisableVertexAttribArray(2);  // no pressures for this mesh yet
+    glDisableVertexAttribArray(2);  // no pressures for this shape yet
     glBindVertexArray(0);
 }
 
@@ -100,7 +100,7 @@ void ModelPicture::render(int width, int height, const glm::mat4& mvp, const glm
     glBindVertexArray(vao_);
     glDrawElements(GL_TRIANGLES, indexCount_, GL_UNSIGNED_INT, nullptr);
     if (air && airCount_ > 0) {
-        // The strips' soft edges become covered samples, so they need no sorting.
+        // Smooths the edges of the lines.
         glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
         glEnable(GL_SAMPLE_ALPHA_TO_ONE);
         airShader_.use();

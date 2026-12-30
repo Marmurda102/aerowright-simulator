@@ -1,5 +1,5 @@
 #pragma once
-// Orbit camera for the 3D viewport. World is z-up; the wind blows along +x.
+// The camera in the 3D view. It circles around the design. z is up, and the wind blows along +x.
 
 #include <vector>
 
@@ -8,8 +8,8 @@
 
 namespace aw {
 
-// A direction to look from: yaw around +z (0 = looking along +x, at the nose),
-// pitch above the horizon, in degrees.
+// Which way to look from: yaw goes around the design (0 = at the nose), pitch is how high up. In
+// degrees.
 struct ViewAngles {
     float yaw = 0.0f, pitch = 0.0f;
 };
@@ -21,9 +21,9 @@ inline constexpr ViewAngles kLeft{90.0f, 0.0f};     // the plane's left; the win
 inline constexpr ViewAngles kRight{-90.0f, 0.0f};
 inline constexpr ViewAngles kTop{90.0f, 90.0f};     // nose to the left, as in the tunnel's Top view
 inline constexpr ViewAngles kBottom{90.0f, -90.0f};
-inline constexpr ViewAngles kIsometric{45.0f, 35.264f};  // all three axes shortened alike
-inline constexpr ViewAngles kDimetric{45.0f, 20.0f};     // two alike
-inline constexpr ViewAngles kTrimetric{25.0f, 28.0f};    // all three different
+inline constexpr ViewAngles kIsometric{45.0f, 35.264f};  // all three directions look equally short
+inline constexpr ViewAngles kDimetric{45.0f, 20.0f};     // two of them do
+inline constexpr ViewAngles kTrimetric{25.0f, 28.0f};    // all three are different
 }  // namespace views
 
 class OrbitCamera {
@@ -32,8 +32,8 @@ public:
     float distance = 2.2f;   // [m]
     float yaw = views::kIsometric.yaw;
     float pitch = views::kIsometric.pitch;
-    float fovY = 35.0f;      // vertical field of view, degrees
-    bool perspective = true; // false: parallel lines stay parallel (orthographic)
+    float fovY = 35.0f;      // how wide it sees, up and down [deg]
+    bool perspective = true; // false: things don't get smaller with distance
 
     [[nodiscard]] glm::vec3 position() const;
     [[nodiscard]] glm::mat4 view() const;
@@ -45,9 +45,9 @@ public:
 
     // Turn to look from there, smoothly.
     void lookFrom(ViewAngles angles);
-    // Frame a sphere, at once (a new design) or smoothly.
+    // Shows the whole design, at once or smoothly.
     void fit(const glm::vec3& centre, float radius, bool smoothly = false);
-    // The design's size: zoom and pan stay within reach of it, so it can't get lost.
+    // The design's size. Zooming and moving stay close to it, so it can't get lost.
     void setSubject(const glm::vec3& centre, float radius);
     // True when the design is too small, too close or off to the side to work on.
     [[nodiscard]] bool lostSubject() const;
@@ -57,7 +57,7 @@ public:
     [[nodiscard]] bool hasPrevious() const { return !history_.empty(); }
     void previous();
 
-    // Moves a smooth change along by dt seconds.
+    // Moves the camera on by dt seconds.
     void update(float dt);
 
 private:

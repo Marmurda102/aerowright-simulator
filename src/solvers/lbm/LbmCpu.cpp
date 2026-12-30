@@ -14,7 +14,7 @@ LbmCpu::LbmCpu(const LbmDomain& domain)
       a_(domain.initialDistributions()),
       b_(a_.size(), 0.0f),
       force_(domain.boundaryCellCount() * 3, 0.0f) {
-    if (boundaryIndex_.size() != cells_) boundaryIndex_.assign(cells_, -1);  // finalize() not called: no shapes
+    if (boundaryIndex_.size() != cells_) boundaryIndex_.assign(cells_, -1);  // there are no shapes
 }
 
 void LbmCpu::step(int count) {
@@ -27,7 +27,7 @@ void LbmCpu::step(int count) {
     }
 }
 
-// Keep this function and main() in shaders/lbm/lbm_step.comp doing the same thing.
+// main() in shaders/lbm/lbm_step.comp does the same as this. Change one, change both.
 void LbmCpu::updateCell(int x, int y, int z) {
     const int nx = config_.nx, ny = config_.ny, nz = config_.nz;
     const std::size_t n = cells_;
@@ -45,7 +45,7 @@ void LbmCpu::updateCell(int x, int y, int z) {
     const float fy = static_cast<float>(config_.bodyForce.y);
     const float fz = static_cast<float>(config_.bodyForce.z);
 
-    // Inlet / outlet: non-equilibrium extrapolation from the next cell in.
+    // The way in and the way out copy how disturbed the air is in the cell next to them.
     if (type == kInlet || type == kOutlet) {
         const std::size_t nb = idx(type == kInlet ? x + 1 : x - 1, y, z);
         float rho1n = 0.0f, jx = 0.0f, jy = 0.0f, jz = 0.0f;
@@ -76,16 +76,16 @@ void LbmCpu::updateCell(int x, int y, int z) {
         return;
     }
 
-    // Stream: pull each packet from the cell it comes from.
+    // Collect the air that is moving into this cell.
     const std::int32_t b = boundaryIndex_[cell];
     float h[kQ];
-    float sfx = 0.0f, sfy = 0.0f, sfz = 0.0f;  // momentum handed to solid shapes
+    float sfx = 0.0f, sfy = 0.0f, sfz = 0.0f;  // the push on solid shapes
     h[0] = at(0, cell);
     for (int i = 1; i < kQ; ++i) {
         const int o = opposite(i);
         int sx = x - kCx[i], sy = y - kCy[i], sz = z - kCz[i];
         bool wall = false, mirror = false;
-        if (sx < 0) sx += nx; else if (sx >= nx) sx -= nx;  // only reached with periodic x
+        if (sx < 0) sx += nx; else if (sx >= nx) sx -= nx;  // only when the two ends are joined
         if (sy < 0 || sy >= ny) {
             if (config_.edgeY == Edge::Wall) wall = true;
             else if (config_.edgeY == Edge::Mirror) mirror = true;
@@ -95,17 +95,17 @@ void LbmCpu::updateCell(int x, int y, int z) {
             if (config_.edgeZ == Edge::Wall) wall = true;
             else sz = sz < 0 ? sz + nz : sz - nz;
         }
-        if (wall) {  // halfway bounce-back off the domain wall
+        if (wall) {  // bounces straight back off a wall
             h[i] = at(o, cell);
             continue;
         }
-        if (mirror) {  // the mirror image of the edge row sends its packet with y flipped
+        if (mirror) {  // the mirror sends back the same air, with its sideways part turned round
             const std::size_t src = idx(sx, y, sz);
             if (flags_[src] != kSolid) {
                 h[i] = at(kMirrorY[i], src);
                 continue;
             }
-            // Image of a solid cell: a wall link like any other (below).
+            // A mirror image of a solid cell. It is treated like any other wall, below.
         } else {
             const std::size_t src = idx(sx, sy, sz);
             if (flags_[src] != kSolid) {
@@ -113,7 +113,8 @@ void LbmCpu::updateCell(int x, int y, int z) {
                 continue;
             }
         }
-        // Solid shape: interpolated bounce-back with the exact wall position q.
+        // A solid shape: bounce back from exactly where its surface is, q of the way to the next
+        // cell.
         float q = b >= 0 ? linkQ_[static_cast<std::size_t>(b) * kQ + i] : 0.5f;
         if (q < 0.0f) q = 0.5f;
         const float back = at(o, cell);
@@ -121,7 +122,7 @@ void LbmCpu::updateCell(int x, int y, int z) {
         if (q < 0.5f) {
             int ax = x + kCx[i], ay = y + kCy[i], az = z + kCz[i];
             bool ok = true;
-            int oa = o;  // packet read from the cell away from the wall (y flipped beyond a mirror)
+            int oa = o;  // the air on the side away from the wall
             if (ax < 0) ax += nx; else if (ax >= nx) ax -= nx;
             if (ay < 0 || ay >= ny) {
                 if (config_.edgeY == Edge::Wall) {
@@ -147,7 +148,7 @@ void LbmCpu::updateCell(int x, int y, int z) {
             hi = back / (2.0f * q) + (2.0f * q - 1.0f) / (2.0f * q) * at(i, cell);
         }
         h[i] = hi;
-        // Packet o went into the wall, packet i came back: momentum c_o (f_o + f_i).
+        // The push on the wall: what went in plus what came back.
         const float m = back + hi + 2.0f * kW[i];
         sfx += static_cast<float>(kCx[o]) * m;
         sfy += static_cast<float>(kCy[o]) * m;
@@ -160,7 +161,7 @@ void LbmCpu::updateCell(int x, int y, int z) {
         force_[k + 2] = sfz;
     }
 
-    // Density and velocity.
+    // How much air there is, and how fast it moves.
     float rho1 = 0.0f, jx = 0.0f, jy = 0.0f, jz = 0.0f;
     for (int i = 0; i < kQ; ++i) {
         rho1 += h[i];
@@ -174,10 +175,10 @@ void LbmCpu::updateCell(int x, int y, int z) {
     float heq[kQ];
     for (int i = 0; i < kQ; ++i) heq[i] = equilibriumShifted(i, rho1, ux, uy, uz);
 
-    // Relaxation rates. The turbulence model raises the viscosity where the
-    // flow is sheared harder than the grid can show.
+    // How quickly the air settles, which sets how sticky it is. Swirls smaller than a cell can't
+    // be seen, so where there are any, the air is made stickier instead.
     float tau0 = static_cast<float>(config_.tau);
-    float sponge = 0.0f;  // 0 outside the sponge zones, rising to 1 at the domain ends
+    float sponge = 0.0f;  // 0 outside the calm zones, up to 1 at the ends
     const int spongeStart = config_.nx - 1 - config_.spongeCells;
     if (config_.spongeCells > 0 && x > spongeStart) {
         const float s = static_cast<float>(x - spongeStart) / static_cast<float>(config_.spongeCells);
@@ -210,7 +211,7 @@ void LbmCpu::updateCell(int x, int y, int z) {
     const float kP = 1.0f - 0.5f * omP, kM = 1.0f - 0.5f * omM;
     const float uF = ux * fx + uy * fy + uz * fz;
 
-    // Regularized collision: rebuild the out-of-balance part from its stress alone.
+    // Clean out noise: keep only the part of the disturbance that has a physical meaning.
     if (config_.regularize) {
         float qxx = 0, qyy = 0, qzz = 0, qxy = 0, qxz = 0, qyz = 0;
         for (int i = 1; i < kQ; ++i) {
@@ -228,17 +229,17 @@ void LbmCpu::updateCell(int x, int y, int z) {
             const float cx = static_cast<float>(kCx[i]), cy = static_cast<float>(kCy[i]), cz = static_cast<float>(kCz[i]);
             const float stress = cx * cx * qxx + cy * cy * qyy + cz * cz * qzz + 2.0f * (cx * cy * qxy + cx * cz * qxz + cy * cz * qyz) - third;
             const float cF = cx * fx + cy * fy + cz * fz;
-            h[i] = heq[i] + kW[i] * (4.5f * stress - 1.5f * cF);  // the half step of force stays in
+            h[i] = heq[i] + kW[i] * (4.5f * stress - 1.5f * cF);  // half of the push stays in
         }
     }
 
-    // Absorbing layer target (see LbmConfig::absorb).
+    // Soak up sound waves near the ends (see LbmConfig::absorb).
     const float sigma = static_cast<float>(config_.absorb) * sponge;
     const float tx = static_cast<float>(config_.spongeVelocity.x) * inletScale_, ty = static_cast<float>(config_.spongeVelocity.y) * inletScale_,
                 tz = static_cast<float>(config_.spongeVelocity.z) * inletScale_;
     const auto absorb = [&](int i, float v) { return sigma > 0.0f ? v - sigma * (v - equilibriumShifted(i, 0.0f, tx, ty, tz)) : v; };
 
-    // Collide (TRT) and write.
+    // Let the air in the cell mix, and save the result.
     out(0, cell) = absorb(0, h[0] - omP * (h[0] - heq[0]) + kP * (-3.0f * kW[0] * uF));
     for (int i = 1; i < kQ; i += 2) {
         const int j = i + 1;
@@ -272,8 +273,7 @@ CellState LbmCpu::cell(int x, int y, int z) {
         j += glm::dvec3(kCx[i], kCy[i], kCz[i]) * h;
     }
     s.density = 1.0 + rho1;
-    // Stored packets are after the collision, which already added the whole
-    // body force: the velocity the air has is half a push back from that.
+    // The saved air already has the whole push in it. Its real speed is half a push less.
     s.velocity = (j - 0.5 * config_.bodyForce) / s.density;
     return s;
 }

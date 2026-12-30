@@ -1,11 +1,8 @@
 #pragma once
-// The wind tunnel's main picture: the flow around one cut through a wing,
-// at the real speed. Air comes from the left, level; the airfoil is tilted
-// by the angle the air really meets it there. Computed from the airfoil
-// section's solution (panel method with its boundary layer), so it can run
-// on a worker thread.
-// Lengths are in chords, the leading edge at (0, 0) before tilting; the
-// tilt turns about the quarter chord.
+// The wind tunnel's main picture: the air around one slice of a wing. The wind comes from the
+// left, and the airfoil is tilted by the angle the air really meets it at. It is worked out in the
+// background, from Airfoil2d.h.
+// Lengths are in chords. The front edge is at (0, 0) before it is tilted.
 
 #include <memory>
 #include <vector>
@@ -22,22 +19,20 @@ struct SectionPicture {
     aero::SectionResult section;
     // Area shown, in chords.
     float x0 = -0.55f, x1 = 1.95f, y0 = -0.80f, y1 = 0.80f;
-    // Pressure coefficient Cp at grid nodes (gw x gh, row 0 at y0); NaN inside the airfoil.
+    // The pressure on a grid, from the bottom row up. NaN = inside the airfoil.
     int gw = 0, gh = 0;
     std::vector<float> cp;
     std::vector<std::vector<glm::vec2>> lines;  // flow lines
-    std::vector<glm::vec2> outline;             // closed airfoil outline
-    // Where the air leaves the surface (only if it does), and the trailing edge.
+    std::vector<glm::vec2> outline;             // the outline of the airfoil
+    // Where the air lets go (if it does), and the back edge.
     bool separatedUpper = false, separatedLower = false;
     glm::vec2 separationUpper{0.0f}, separationLower{0.0f}, trailingEdge{0.0f};
-    // The separated wake region (empty if none): the upper surface from the
-    // separation point to the trailing edge, then four points: the wake's
-    // far bottom, far top, middle top and the top just behind the separation.
+    // The dead air as an outline: along the top of the wing first, then four points behind it.
+    // Empty if there is none.
     std::vector<glm::vec2> deadAir;
 };
 
-// quick: a coarser pressure grid and longer line steps, for pictures that
-// change every frame (a running test).
+// quick: rougher, for pictures that change all the time.
 SectionPicture computeSectionPicture(const aero::PanelAirfoil& airfoil, double alphaDeg, double reynolds, int lineCount = 62, bool quick = false);
 
 }  // namespace aw

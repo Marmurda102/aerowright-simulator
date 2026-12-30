@@ -1,5 +1,5 @@
-// .awproj project files and autosave: round trips must give back exactly the
-// same numbers, and bad files must be refused with a clear reason.
+// Checks saving, opening and autosave: the numbers must come back exactly the same, and a bad file
+// must be refused with a clear reason.
 
 #include <cmath>
 #include <filesystem>
@@ -19,7 +19,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// A fresh, empty folder for one test, removed afterwards.
+// An empty folder for one test, deleted afterwards.
 struct TempDir {
     fs::path path;
     TempDir() {
@@ -33,10 +33,10 @@ struct TempDir {
     }
 };
 
-// A design with awkward numbers: none of them are short decimals.
+// A design with awkward numbers.
 Project awkwardProject() {
     Project p;
-    p.name = "Test wing \xC2\xB5 \xE2\x80\x94 \xE6\xB5\x8B\xE8\xAF\x95";  // µ, em dash, Chinese
+    p.name = "Test wing \xC2\xB5 \xE2\x80\x94 \xE6\xB5\x8B\xE8\xAF\x95";  // a name with special letters: µ, a long dash and Chinese
     p.parts.front().airfoil = {0.0213, 0.4017, 0.1234567890123456789, false};
     p.airfoilPointsPerSide = 133;
     p.parts.front().wing.span = 1.2 + 0.001 / 3.0;
@@ -98,8 +98,8 @@ TEST_CASE("project.json round trip keeps every number exactly (64-bit)", "[file]
 }
 
 TEST_CASE("a one-bit change in a measurement survives saving", "[file]") {
-    // The smallest possible change to the span (1 ulp, about 2e-16 m) must still
-    // be there after a save and open: nothing is rounded on the way.
+    // Even the smallest change a number can have (about 2e-16 m) must still be there after saving
+    // and opening.
     Project a = awkwardProject();
     Project b = a;
     b.parts.front().wing.span = std::nextafter(a.main().wing.span, 2.0);
@@ -121,7 +121,7 @@ TEST_CASE(".awproj file round trip, with a non-English folder name", "[file]") {
     std::string error;
     REQUIRE(saveProjectFile(file, original, error));
     REQUIRE(fs::exists(file));
-    REQUIRE_FALSE(fs::exists(fs::path(file) += ".tmp"));  // temporary file cleaned up
+    REQUIRE_FALSE(fs::exists(fs::path(file) += ".tmp"));  // the temporary file is gone
 
     Project loaded;
     REQUIRE(loadProjectFile(file, loaded, error));
@@ -142,7 +142,7 @@ TEST_CASE("the default project round trips", "[file]") {
     std::string error;
     REQUIRE(saveProjectFile(file, Project{}, error));
     Project loaded;
-    loaded.parts.front().wing.span = 99.0;  // overwritten by the load
+    loaded.parts.front().wing.span = 99.0;  // opening the file replaces this
     REQUIRE(loadProjectFile(file, loaded, error));
     requireSame(Project{}, loaded);
 }
@@ -224,7 +224,7 @@ TEST_CASE("wind tunnel settings round trip, and odd values fall back safely", "[
     REQUIRE(loaded.tunnel.cellsPerDiameter == 40);
     REQUIRE(loaded.tunnel.view == Project{}.tunnel.view);
 
-    p.tunnel = {2, 20, 1, 1, 0.75, false, false};  // my wing, swirl, top view, slice 75%, no smoke, no lines
+    p.tunnel = {2, 20, 1, 1, 0.75, false, false};  // my wing, spin, from the top, slice at 75%, no smoke, no lines
     REQUIRE(projectFromJson(projectToJson(p), loaded, error));
     REQUIRE(loaded.tunnel.testCase == 2);
     REQUIRE(loaded.tunnel.sliceView == 1);
@@ -288,7 +288,7 @@ TEST_CASE("autosave writes a copy with its info and finds the newest", "[autosav
     REQUIRE(loadProjectFile(*found, restored, error));
     requireSame(p, restored);
 
-    // Other .awproj files in the folder are not autosaves and are never touched.
+    // Other designs in the folder are not autosaves, and are never touched.
     writeBytes(dir.path / "keep-me.awproj", "x");
     REQUIRE(autosave::write(dir.path / "autosave-42.awproj", p, info, error));
     autosave::removeAll(dir.path, file);
@@ -331,7 +331,7 @@ TEST_CASE("presets make sensible designs", "[file]") {
         REQUIRE(r.partTriangles.size() == p.parts.size());
         REQUIRE(r.referenceArea > 0.0);
     }
-    // The flying wing's panels join edge to edge: each root sits on the previous tip.
+    // The pieces of the flying wing join up: each starts at the tip of the one before.
     const Project fw = presetFlyingWing();
     for (std::size_t i = 1; i < fw.parts.size(); ++i) {
         const Part& a = fw.parts[i - 1];
@@ -358,7 +358,7 @@ TEST_CASE("A blank design saves and opens and computes nothing", "[project]") {
     aw::AeroModel model;
     model.prepare(back);
     CHECK_FALSE(model.solve(model.conditions(back, r)).ok);
-    // A design that had a wing and then lost it computes nothing too.
+    // A design that has lost its wing works out nothing.
     aw::Project one;
     model.prepare(one);
     CHECK(model.solve(model.conditions(one, aw::evaluate(one))).ok);
@@ -433,7 +433,7 @@ TEST_CASE("Nudging a part", "[project][paste]") {
     wing.position = {1.0, 0.01, 0.0};
     nudgePart(wing, {0.1, -0.05, 0.2});
     CHECK(wing.position.x == Catch::Approx(1.1));
-    CHECK(wing.position.y == 0.0);  // a mirrored part stops at the centre line
+    CHECK(wing.position.y == 0.0);  // a part with a twin stops at the middle
     CHECK(wing.position.z == Catch::Approx(0.2));
     wing.mirror = false;
     nudgePart(wing, {0.0, -0.05, 0.0});

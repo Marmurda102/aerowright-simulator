@@ -1,6 +1,5 @@
 #pragma once
-// Aerowright look: flat, quiet, professional.
-// Light is the default; dark is available from View > Theme.
+// How the app looks: flat, calm and simple. Light is the normal theme, dark is in View > Theme.
 
 struct ImFont;
 
@@ -11,16 +10,16 @@ struct SceneStyle;
 enum class ThemeKind { Dark, Light };
 
 struct Fonts {
-    ImFont* ui = nullptr;    // Segoe UI (system font) or ImGui's default
-    ImFont* mono = nullptr;  // Consolas for numbers, so columns line up
-    float monoSize = 13.0f;  // unscaled size to pass to PushFont
-    ImFont* title = nullptr;     // home page: Bahnschrift, the DIN lettering of road signs and aircraft
+    ImFont* ui = nullptr;    // Segoe UI, the font of Windows
+    ImFont* mono = nullptr;  // Consolas for numbers, so they line up
+    float monoSize = 13.0f;  // the size of its letters
+    ImFont* title = nullptr;     // the name on the home screen, in our own letters
 };
 
-// Loads fonts at the given DPI scale. Call once after ImGui::CreateContext().
+// Loads the fonts, once at the start. dpiScale: how much Windows enlarges things on this screen.
 Fonts loadFonts(float dpiScale);
 
-// Applies ImGui + ImPlot colours and spacing, and fills the 3D scene colours.
+// Sets all colours and spacing, also for the graphs and the 3D view.
 void applyTheme(ThemeKind kind, float dpiScale, SceneStyle& scene);
 
 }  // namespace aw

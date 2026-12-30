@@ -26,7 +26,7 @@ std::optional<Naca4Params> parseNaca4(std::string_view code) {
     p.maxCamberPosition = (digits[1] - '0') / 10.0;
     p.thickness = ((digits[2] - '0') * 10 + (digits[3] - '0')) / 100.0;
     if (p.thickness <= 0.0) return std::nullopt;
-    // Camber without a position (e.g. "2012") has no meaning in the formula.
+    // A curved airfoil needs to say where the curve is highest, so "2012" means nothing.
     if (p.maxCamber > 0.0 && p.maxCamberPosition <= 0.0) return std::nullopt;
     return p;
 }
@@ -67,7 +67,7 @@ std::vector<glm::dvec2> naca4Outline(const Naca4Params& params, int pointsPerSid
     pointsPerSide = std::max(pointsPerSide, 3);
     const int n = pointsPerSide - 1;
 
-    // Cosine spacing from leading edge (x = 0) to trailing edge (x = 1).
+    // Points from front to back, closer together at both ends.
     std::vector<double> xs(pointsPerSide);
     for (int i = 0; i <= n; ++i) {
         xs[i] = 0.5 * (1.0 - std::cos(constants::kPi * static_cast<double>(i) / n));
@@ -83,8 +83,8 @@ std::vector<glm::dvec2> naca4Outline(const Naca4Params& params, int pointsPerSid
 
     std::vector<glm::dvec2> outline;
     outline.reserve(2 * pointsPerSide - 1);
-    for (int i = n; i >= 0; --i) outline.push_back(surfacePoint(xs[i], true));   // TE -> LE over the top
-    for (int i = 1; i <= n; ++i) outline.push_back(surfacePoint(xs[i], false));  // LE -> TE underneath
+    for (int i = n; i >= 0; --i) outline.push_back(surfacePoint(xs[i], true));   // back to front, over the top
+    for (int i = 1; i <= n; ++i) outline.push_back(surfacePoint(xs[i], false));  // front to back, underneath
     return outline;
 }
 

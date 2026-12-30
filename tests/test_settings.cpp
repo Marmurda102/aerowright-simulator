@@ -1,4 +1,4 @@
-// settings.json: round trip, damaged files, and the recent files list.
+// Checks the settings file: saving and opening, damaged files, and the list of recent files.
 
 #include <filesystem>
 #include <fstream>
@@ -81,13 +81,13 @@ TEST_CASE("missing or damaged settings give the defaults", "[settings]") {
     REQUIRE(partly.autosaveMinutes == 2);
     REQUIRE(partly.panels.span);
 
-    // Before the light theme was the default, "dark" was saved without anyone picking it.
+    // Old versions saved "dark" even if nobody had picked it.
     std::ofstream(file, std::ios::trunc) << R"({"settingsVersion": 1, "theme": "dark"})";
     REQUIRE(loadSettings(file).lightTheme);
     std::ofstream(file, std::ios::trunc) << R"({"settingsVersion": 2, "theme": "dark"})";
     REQUIRE_FALSE(loadSettings(file).lightTheme);
 
-    // Panels shown or hidden before the wind tunnel layout don't carry over to it.
+    // Panels that were shown or hidden in the old layout don't count in the new one.
     std::ofstream(file, std::ios::trunc) << R"({"settingsVersion": 3, "panels": {"console": true, "viewport": false}})";
     REQUIRE_FALSE(loadSettings(file).panels.console);
     REQUIRE(loadSettings(file).panels.viewport);
@@ -128,7 +128,7 @@ TEST_CASE("saves go beside the app, or to the fallback when its folder is locked
     REQUIRE(paths::chooseSavesDir(app, other) == app / "saves");
     REQUIRE(fs::file_size(app / "saves" / "wing.awwing") == 4);
 
-    // No saves folder can be made here (a file has its name), as in a locked folder.
+    // The saves folder can't be made here, as in a locked folder.
     const fs::path locked = dir.path / "locked";
     fs::create_directories(locked);
     std::ofstream(locked / "saves") << "in the way";

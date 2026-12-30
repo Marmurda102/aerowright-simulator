@@ -1,36 +1,52 @@
 #pragma once
-// Engines and flying: thrust, and the plain answers a pilot would ask
-// (can it fly, how slow, how fast, how fast it climbs), from the design's
-// lift and drag and its mass.
+// Engines and flying. Answers what a pilot would ask: can it fly, how slow, how fast, and how
+// quickly does it climb?
 
 #include <string>
+#include <vector>
 
 #include "app/Aero.h"
 #include "app/Project.h"
 
 namespace aw {
 
-// Thrust of one engine [N] at this airspeed and air density.
-// Propeller: the engine's power pushes air back through the propeller disc
-// (momentum theory with 80% efficiency): most thrust standing still, less as
-// the plane goes faster. Jet: falls slowly with speed (a quarter less by
-// Mach 0.45), and less in thin air.
+// The thrust of one engine [N] at this speed and air density.
+// A propeller pushes hardest standing still, and less as the plane speeds up. A jet loses thrust
+// slowly: a quarter less by Mach 0.45. Both give less in thin air.
 double engineThrust(const EngineParams& engine, double speed, double density, double speedOfSound = 340.3);
-// All engines (a mirrored engine counts twice).
+// All engines together. One with a twin counts twice.
 double totalThrust(const Project& project, double speed, double density, double speedOfSound = 340.3);
 int engineCount(const Project& project);
 
-// The design's lift and drag summed up as a few numbers (a "drag polar"),
-// measured at one speed and air: CD = cd0 + k CL^2 while the air flows
-// smoothly, the most lift it can make (clMax), and how lift grows with angle.
+// The design's lift and drag as a few numbers, for one speed. Drag is cd0 plus k times the lift
+// squared, until the stall. This is known as a drag polar.
+struct PolarPoint {
+    double alpha = 0.0;  // [deg]
+    double cl = 0.0, cd = 0.0, cm = 0.0;
+};
+// How much one degree of tilt on the tail changes the lift and the twist.
+struct TailEffect {
+    bool ok = false;  // false: no tail
+    double clPerDeg = 0.0, cmPerDeg = 0.0;
+};
 struct DragPolar {
     bool ok = false;
     double cd0 = 0.0, k = 0.0;
     double clMax = 0.0;
-    double cl0 = 0.0, clPerDeg = 0.0;  // CL = cl0 + clPerDeg * angle [deg]
+    double clMin = 0.0, alphaMin = 0.0;  // the most lift downwards, and its pitch [deg]; 0 = not worked out
+    double cl0 = 0.0, clPerDeg = 0.0;  // lift = cl0 + clPerDeg * pitch [deg]
     double referenceArea = 0.0;        // [m^2]
+    // The points themselves, from -8 degrees to just past the stall, for the balance (Balance.h).
+    // The twist is about momentPoint.
+    std::vector<PolarPoint> points;
+    double referenceChord = 0.0;       // [m]
+    glm::dvec3 momentPoint{0.0};
+    TailEffect tail;
+    aero::AeroResult wingLoad;         // the lift along the wing near 70% of the most it makes (Structure.h)
 };
 DragPolar computePolar(const AeroModel& model, const aero::FlowConditions& flow);
+// Goes on pitching down until the wing stalls upside down. For the flight envelope.
+void addLowestLift(DragPolar& polar, const AeroModel& model, const aero::FlowConditions& flow);
 
 struct FlightNumbers {
     bool ok = false;              // false: no mass set, or nothing that makes lift
@@ -43,7 +59,7 @@ struct FlightNumbers {
     bool hasEngines = false;
     bool canFlyLevel = false;     // enough thrust at some speed
     double topSpeed = 0.0;        // [m/s]
-    bool topSpeedLimited = false; // still speeding up at Mach 0.85 (beyond what this simulator handles)
+    bool topSpeedLimited = false; // still speeding up at Mach 0.85, the fastest this app can handle
     double bestClimb = 0.0, bestClimbSpeed = 0.0;
     double bestGlide = 0.0, bestGlideSpeed = 0.0, sinkRate = 0.0;  // engines off
 };

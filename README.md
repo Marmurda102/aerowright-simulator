@@ -94,6 +94,7 @@ src/core/         constants, units, standard atmosphere
 src/geometry/     airfoils, wing and body meshes
 src/solvers/aero/ airfoil section and vortex lattice
 src/solvers/lbm/  live air, on the CPU and the GPU
+src/solvers/structure/  wing bending
 src/render/       OpenGL: shaders, camera, scene, pictures
 src/ui/           home screen, panels, theme
 src/app/          main loop, designs, files, settings, timed tests, validation

@@ -1,7 +1,6 @@
 #pragma once
-// A triangle mesh plus the outline edges drawn on top of it (CAD look).
-// Positions in metres, world axes: +x downstream (the wind blows along +x),
-// +y to the left wing tip, +z up.
+// A 3D shape made of triangles, plus the dark lines drawn along its edges. In metres: x points
+// back (the way the wind blows), y to the left wing tip, z up.
 
 #include <cstdint>
 #include <vector>
@@ -13,8 +12,8 @@ namespace aw {
 struct Mesh {
     std::vector<glm::vec3> positions;
     std::vector<glm::vec3> normals;
-    std::vector<std::uint32_t> indices;    // triangles, 3 per face
-    std::vector<glm::vec3> edgeLines;      // pairs of points: feature edges to outline
+    std::vector<std::uint32_t> indices;    // three points for each triangle
+    std::vector<glm::vec3> edgeLines;      // two points for each line
 
     void clear() {
         positions.clear();

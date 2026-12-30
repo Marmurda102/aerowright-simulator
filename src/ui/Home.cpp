@@ -27,7 +27,7 @@ namespace {
 
 ImU32 rgba(float r, float g, float b, float a = 1.0f) { return ImGui::GetColorU32(ImVec4(r, g, b, a)); }
 
-// The flying wing shown on the home screen (the Flying wing preset, built once, a little coarser).
+// The flying wing on the home screen, built once.
 const Mesh& homeWing() {
     static Mesh mesh;
     if (mesh.positions.empty()) {
@@ -39,8 +39,8 @@ const Mesh& homeWing() {
     return mesh;
 }
 
-// ---- The home screen's sky: a still picture of a blue sky with cumulus clouds,
-// made once on a worker thread (no image file needed) and shown as a texture.
+// ---- The sky on the home screen. The app makes this picture itself when it starts, in the
+// background. No picture file is needed.
 
 constexpr int kSkyW = 1280, kSkyH = 720;
 
@@ -77,14 +77,14 @@ float smooth(float e0, float e1, float x) {
     return t * t * (3.0f - 2.0f * t);
 }
 
-// RGBA pixels, top row first. Clouds sit on a flat layer seen in perspective:
-// big and soft overhead, smaller and flatter towards the horizon.
+// The picture's pixels, from the top row down. The clouds lie on a flat layer: big overhead, and
+// smaller towards the horizon.
 std::vector<std::uint8_t> makeSkyPixels() {
     std::vector<std::uint8_t> px(static_cast<std::size_t>(kSkyW) * kSkyH * 4);
     const float horizon = 1.02f;  // just below the bottom edge
     for (int j = 0; j < kSkyH; ++j) {
         const float v = (j + 0.5f) / kSkyH;
-        const float depth = 1.0f / (horizon - v + 0.18f);  // distance along the cloud layer
+        const float depth = 1.0f / (horizon - v + 0.18f);  // how far away this part of the cloud layer is
         // Sky: deep blue overhead to pale near the horizon.
         const float g = std::pow(v, 1.4f);
         const float skyR = 0.16f + 0.52f * g, skyG = 0.38f + 0.44f * g, skyB = 0.72f + 0.24f * g;
@@ -103,7 +103,7 @@ std::vector<std::uint8_t> makeSkyPixels() {
             gg += 0.30f * sun;
             b += 0.18f * sun;
             if (cover > 0.0f) {
-                // Light from the sun's side: denser cloud towards the sun = shadow.
+                // Clouds are darker on the side away from the sun.
                 const float ahead = fbm(wx + 0.06f, wy - 0.10f, 6);
                 const float lit = std::clamp(0.80f + (n - ahead) * 5.0f - (n - 0.6f) * 0.9f, 0.45f, 1.05f);
                 const float cr = 0.58f + 0.44f * lit, cg = 0.62f + 0.40f * lit, cb = 0.70f + 0.32f * lit;
@@ -123,7 +123,7 @@ std::vector<std::uint8_t> makeSkyPixels() {
     return px;
 }
 
-// The sky texture, or 0 while it is still being made.
+// The sky as a picture, or 0 while it is still being made.
 unsigned skyTexture() {
     static std::future<std::vector<std::uint8_t>> job = std::async(std::launch::async, makeSkyPixels);
     static GLuint tex = 0;
@@ -145,7 +145,7 @@ unsigned skyTexture() {
 void drawSky(ImDrawList* dl, ImVec2 lo, ImVec2 hi) {
     const float w = hi.x - lo.x, h = hi.y - lo.y;
     if (const unsigned tex = skyTexture()) {
-        // Fill the window, cropping the picture rather than stretching it.
+        // Fill the window: cut the picture to fit instead of stretching it.
         const float pictureAspect = static_cast<float>(kSkyW) / kSkyH, aspect = w / std::max(h, 1.0f);
         ImVec2 uv0(0, 0), uv1(1, 1);
         if (aspect > pictureAspect) {
@@ -171,12 +171,11 @@ void drawSky(ImDrawList* dl, ImVec2 lo, ImVec2 hi) {
     }
 }
 
-// Smooth random wandering between -1 and 1: `rate` changes a second.
+// A smooth random value between -1 and 1, which changes `rate` times a second.
 float wander(float t, float rate, float seed) { return 2.0f * valueNoise(t * rate, seed * 17.3f + 0.5f) - 1.0f; }
 
-// The wing, flying through rough air: gusts roll, pitch and heave it, and the
-// wind streams past, over and under it, rolling up behind the tips. In 3D, in
-// units of its span, nose along -x and z up.
+// The wing in rough air. Gusts tilt it and move it up and down, and the wind streams past it and
+// curls behind the tips.
 void drawWing(AppContext& ctx, ImDrawList* dl, ImVec2 centre, float scale) {
     const Mesh& mesh = homeWing();
     if (mesh.indices.empty() || !ctx.homePicture) return;
@@ -195,7 +194,7 @@ void drawWing(AppContext& ctx, ImDrawList* dl, ImVec2 centre, float scale) {
         ctx.homePicture->setMesh(mesh);
     }
     const float t = static_cast<float>(ImGui::GetTime()) + 40.0f, s = ctx.dpiScale;
-    // Slow swells, quicker gusts, and a light shudder on top.
+    // Slow waves, quicker gusts, and a little shaking on top.
     const float bank = 11.0f * wander(t, 0.30f, 1.0f) + 3.5f * wander(t, 1.1f, 2.0f) + 0.7f * wander(t, 4.0f, 3.0f);
     const float pitch = -4.0f + 3.5f * wander(t, 0.35f, 4.0f) + 1.3f * wander(t, 1.5f, 5.0f) + 0.3f * wander(t, 4.5f, 6.0f);
     const float heave = 0.050f * wander(t, 0.40f, 7.0f) + 0.012f * wander(t, 1.6f, 8.0f);
@@ -211,7 +210,7 @@ void drawWing(AppContext& ctx, ImDrawList* dl, ImVec2 centre, float scale) {
     m = glm::scale(m, glm::vec3(1.0f / span));
     m = glm::translate(m, -mid);
 
-    // The wind: streaks carried back past the wing, faster in a gust.
+    // The wind: lines that stream back past the wing, faster in a gust.
     static double travelled = 0.0;
     travelled += static_cast<double>(std::min(ImGui::GetIO().DeltaTime, 0.05f)) * (0.85 + 0.30 * static_cast<double>(wander(t, 0.5f, 11.0f)));
     const glm::mat3 along = glm::mat3(glm::rotate(glm::mat4(1.0f), glm::radians(kHeading), glm::vec3(0, 0, 1)));
@@ -219,7 +218,7 @@ void drawWing(AppContext& ctx, ImDrawList* dl, ImVec2 centre, float scale) {
         // Round the wing: pushed up over it and down under it...
         const float near = std::exp(-(x * x) / 0.075f) * smooth(0.62f, 0.40f, std::abs(y));
         z += (z >= 0.0f ? 0.085f : -0.085f) * near * std::exp(-std::abs(z) / 0.12f);
-        // ...and rolling up behind each tip: under, out, up and in over the top.
+        // ... and curling up behind each tip.
         if (x > 0.05f) {
             for (const float side : {-1.0f, 1.0f}) {
                 const float dy = y - side * 0.49f, r2 = dy * dy + z * z;
@@ -243,7 +242,7 @@ void drawWing(AppContext& ctx, ImDrawList* dl, ImVec2 centre, float scale) {
     const auto drawStreaks = [&](bool over) {
         for (int i = 0; i < kStreaks; ++i) {
             const float seed = static_cast<float>(i);
-            // Every third one runs close to a tip, to show the swirl there.
+            // Every third one runs close to a tip, to show the curl.
             const float y = i % 3 == 0 ? (i % 2 == 0 ? 1.0f : -1.0f) * (0.42f + 0.14f * hash2(i, 3)) : -0.85f + 1.7f * hash2(i, 1);
             const float z = i % 3 == 0 ? -0.07f + 0.14f * hash2(i, 2) : -0.26f + 0.52f * hash2(i, 2);
             if ((z >= 0.0f) != over) continue;  // seen from above: the air under the wing goes behind it
@@ -272,33 +271,15 @@ void drawWing(AppContext& ctx, ImDrawList* dl, ImVec2 centre, float scale) {
     drawStreaks(true);
 }
 
-// A line of text centred on x, with the website's soft shadow: straight down,
-// blurred. Returns its height.
+// A line of text in the middle, with a soft shadow below it like on the website. Gives back its
+// height.
 float titleText(ImDrawList* dl, ImFont* font, float size, float x, float y, float shadow, float alpha, const char* text) {
     ImGui::PushFont(font, size);
-    const float em = ImGui::GetFontSize();
-    const auto widthOf = [&](const char* from, const char* to) { return font->CalcTextSizeA(em, FLT_MAX, 0.0f, from, to).x; };
-    // ImGui does not kern, so the text is drawn in pieces, split at the two pairs of
-    // "Aerowright" the typeface pulls together (the same as in tools/make-wordmark.py).
-    struct Piece {
-        const char* from;
-        const char* to;
-        float at;
-    };
-    std::vector<Piece> pieces;
-    float width = 0.0f;
-    const char* from = text;
-    for (const char* c = text; *c; ++c) {
-        const float kern = c[0] == 'r' && c[1] == 'o' ? -0.01f : c[0] == 'o' && c[1] == 'w' ? -0.02f : 0.0f;
-        if (kern == 0.0f && c[1] != '\0') continue;
-        pieces.push_back({from, c + 1, width});
-        width += widthOf(from, c + 1) + kern * em;
-        from = c + 1;
-    }
+    const float width = ImGui::CalcTextSize(text).x;
     const auto draw = [&](float dx, float dy, ImU32 colour) {
-        for (const Piece& p : pieces) dl->AddText(ImVec2(std::floor(x - 0.5f * width + p.at) + dx, std::floor(y) + dy), colour, p.from, p.to);
+        dl->AddText(ImVec2(std::floor(x - 0.5f * width) + dx, std::floor(y) + dy), colour, text);
     };
-    // The blur: faint copies spread round the spot below, thinning out like a bell curve.
+    // The soft shadow: many faint copies, fainter further out.
     constexpr int kReach = 3;
     const auto weight = [](int i, int j) { return std::exp(-static_cast<float>(i * i + j * j) / 4.5f); };
     float sum = 0.0f;
@@ -317,8 +298,7 @@ float titleText(ImDrawList* dl, ImFont* font, float size, float x, float y, floa
     return h;
 }
 
-// The home cards are dark glass with white text in both themes, so everything
-// on them (buttons, sliders, tips) needs dark colours too, not the theme's.
+// The home cards are dark in both themes, so everything on them needs dark colours too.
 struct DarkCardColours {
     int count = 0;
     DarkCardColours() {
@@ -381,6 +361,7 @@ bool choiceRow(const char* name, const char* about, float width, float s) {
     return pressed;
 }
 
+// The Help card: what to do when something goes wrong.
 void helpCard(AppContext& ctx) {
     const float s = ctx.dpiScale;
     ImGui::TextUnformatted("Help and problems");
@@ -417,6 +398,7 @@ void helpCard(AppContext& ctx) {
     ImGui::Dummy(ImVec2(0.0f, 4.0f * s));
 }
 
+// The Settings card: theme, units, backups and the 3D view.
 void settingsCard(AppContext& ctx) {
     ImGui::TextUnformatted("Settings");
     ImGui::Separator();
@@ -516,8 +498,7 @@ void startCard(AppContext& ctx, float width) {
     if (choiceRow("Nothing", kind == DesignKind::Airframe ? "An empty airframe." : "An empty design.", width, s)) {
         startNew(ctx, kind == DesignKind::Airframe ? -2 : -1);
     }
-    // The templates, grouped by type (any not listed go under "Other"), in a
-    // list that scrolls when the window is short.
+    // The presets, grouped by type, in a list that scrolls if the window is short.
     struct Group {
         const char* title;
         std::vector<const char*> names;
@@ -600,8 +581,8 @@ void drawHome(AppContext& ctx) {
 
     // Title, centred.
     const float titleY = lo.y + 0.045f * h;
-    const float titleH = titleText(dl, ctx.fonts.title, 74.0f, cx, titleY, 2.0f * s, 1.0f, "Aerowright");
-    titleText(dl, ctx.fonts.title, 18.0f, cx, titleY + titleH + 1.0f * s, 1.0f * s, 1.0f, "Wind tunnel simulator for airfoils and airframes");
+    const float titleH = titleText(dl, ctx.fonts.title, 70.0f, cx, titleY, 2.0f * s, 1.0f, "AEROWRIGHT");
+    titleText(dl, ctx.fonts.ui, 19.0f, cx, titleY + titleH - 4.0f * s, 1.0f * s, 1.0f, "Wind tunnel simulator for airfoils and airframes");
 
     // The menu, or one card in its place, centred below the wing.
     const float menuW = (ctx.homeCard == 0 ? 260.0f : ctx.homeCard == 3 ? (ctx.homeStartKind >= 0 ? 860.0f : 460.0f) : 560.0f) * s;
@@ -665,14 +646,15 @@ void drawTutorial(AppContext& ctx) {
     if (ImGui::GetTopMostPopupModal() != nullptr) return;
     enum Extra { kNone, kSample, kGuide, kHome, kTestPitch, kTestSpeed, kTestAltitude };
     struct Step {
-        const char* window;  // the panel to bring forward (nullptr: none)
-        const char* target;  // the spot to point at in it (nullptr: the whole panel)
-        int select;          // the kind of part to select first (-1: leave it)
+        const char* window;  // the panel to show (nullptr = none)
+        const char* target;  // the spot to point at in it (nullptr = the whole panel)
+        int select;          // the kind of part to select first (-1 = leave it)
         const char* title;
         const char* text;
         Extra extra;
     };
     constexpr int W = static_cast<int>(PartKind::Wing), B = static_cast<int>(PartKind::Body), E = static_cast<int>(PartKind::Engine);
+    // Every step: which panel to show, what to point at, and the text.
     static const Step kSteps[kTutorialSteps] = {
         {nullptr, nullptr, -1, "Welcome to Aerowright",
          "This tour shows every panel, box and number, and what each does to lift and drag. It takes a few minutes; "
@@ -848,7 +830,7 @@ void drawTutorial(AppContext& ctx) {
     const float s = ctx.dpiScale;
     Project& project = ctx.project;
 
-    // Once a step: show its panel, select its part, point at its spot.
+    // Once for each step: show its panel, select its part and point at its spot.
     int selected = -1;
     if (st.select >= 0) {
         if (st.select == W && project.hasLiftingPart() && project.main().kind == PartKind::Wing) {
@@ -879,7 +861,7 @@ void drawTutorial(AppContext& ctx) {
         if (window || !st.window) ctx.tutorialFocused = step;
     }
 
-    // What to light up: the spot (if drawn just now), else the whole panel.
+    // What to light up: the spot if it was just drawn, or else the whole panel.
     bool lit = false;
     ImRect r;
     if (st.target && !missing) {
@@ -895,8 +877,8 @@ void drawTutorial(AppContext& ctx) {
     }
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    // The dimming goes in a see-through window brought to the front first, so the card (brought
-    // to the front after it) stays bright on top. Clicks pass through to the app.
+    // Darken the rest of the app, but keep the card bright on top. Clicks still go through to the
+    // app.
     ImGui::SetNextWindowPos(vp->Pos);
     ImGui::SetNextWindowSize(vp->Size);
     ImGui::Begin("##tutorialDim", nullptr,
@@ -907,7 +889,7 @@ void drawTutorial(AppContext& ctx) {
     const ImVec2 vlo = vp->Pos, vhi(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y);
     const ImU32 dim = IM_COL32(0, 0, 0, 155);
 
-    // The card goes beside the lit spot, where there's room (its size from last frame).
+    // Put the card next to the lit spot, where there is room.
     const float cardW = 420.0f * s;
     const ImGuiWindow* lastCard = ImGui::FindWindowByName("##tutorial");
     const float cardH = lastCard ? lastCard->Size.y : 260.0f * s;

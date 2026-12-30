@@ -14,7 +14,7 @@
 namespace aw::ui {
 namespace {
 
-// One side of the cube: which way it faces, and which way its label reads.
+// One side of the cube: the way it faces, and the way its name reads.
 struct Side {
     const char* name;
     glm::vec3 out, right, up;
@@ -32,7 +32,7 @@ const std::array<Side, kSides>& sides() {
     return s;
 }
 
-// The view that looks at the design from direction `from` (a side, edge or corner).
+// The view from this side, edge or corner.
 ViewAngles anglesFrom(const glm::vec3& from) {
     if (std::abs(from.x) < 0.01f && std::abs(from.y) < 0.01f) return from.z > 0.0f ? views::kTop : views::kBottom;
     const glm::vec3 d = glm::normalize(from);
@@ -50,7 +50,7 @@ bool insideQuad(const ImVec2* q, ImVec2 p) {
     return !(pos && neg);
 }
 
-// A small round button with a drawn icon. kind: 0 = arrow (dir 0 up, 1 right, 2 down, 3 left).
+// A small round button. kind 0 = an arrow (dir 0 up, 1 right, 2 down, 3 left).
 bool arrowButton(const char* id, ImVec2 centre, float r, int dir, bool light) {
     ImGui::SetCursorScreenPos(ImVec2(centre.x - r, centre.y - r));
     const bool pressed = ImGui::InvisibleButton(id, ImVec2(2.0f * r, 2.0f * r));
@@ -70,6 +70,7 @@ void help(const char* text) {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", text);
 }
 
+// The middle and size of one part, or of the whole design (part = -1).
 void designSphere(const AppContext& ctx, int part, glm::vec3& centre, float& radius) {
     glm::vec3 lo(1e9f), hi(-1e9f);
     const Mesh& mesh = ctx.results.wingMesh;
@@ -87,6 +88,7 @@ void designSphere(const AppContext& ctx, int part, glm::vec3& centre, float& rad
     radius = 0.5f * glm::length(hi - lo);
 }
 
+// The menu behind the small cube: views, drawing styles, and what to show.
 void optionsMenu(AppContext& ctx) {
     OrbitCamera& cam = ctx.camera;
     SceneOptions& o = ctx.sceneOptions;
@@ -154,13 +156,13 @@ void drawViewCube(AppContext& ctx, ImVec2 lo, ImVec2 hi) {
     const ImVec2 c(hi.x - reach - 30.0f * s, lo.y + reach + 26.0f * s);
 
     const glm::mat4 v = cam.view();
-    const auto turn = [&](const glm::vec3& p) { return glm::vec3(v * glm::vec4(p, 0.0f)); };  // x right, y up, z to the viewer
+    const auto turn = [&](const glm::vec3& p) { return glm::vec3(v * glm::vec4(p, 0.0f)); };  // x right, y up, z towards you
     const auto screen = [&](const glm::vec3& p) {
         const glm::vec3 q = turn(p);
         return ImVec2(c.x + q.x * half, c.y - q.y * half);
     };
 
-    // The mouse: a drag turns the view, a click goes to what's under it.
+    // A drag turns the view, and a click goes to what is under the mouse.
     ImGui::SetCursorScreenPos(ImVec2(c.x - reach, c.y - reach));
     ImGui::InvisibleButton("##cube", ImVec2(2.0f * reach, 2.0f * reach));
     const bool hovered = ImGui::IsItemHovered();
@@ -172,14 +174,14 @@ void drawViewCube(AppContext& ctx, ImVec2 lo, ImVec2 hi) {
             dragged = true;
             cam.remember();
         }
-        // The cube is small, so a little more turn for each pixel than the view itself.
+        // The cube is small, so it turns a bit faster than the view itself.
         if (dragged) cam.orbit(1.8f * io.MouseDelta.x / s, 1.8f * io.MouseDelta.y / s);
     }
     const bool clicked = ImGui::IsItemDeactivated() && !dragged;
 
-    // Which side, edge or corner is under the mouse: each side is a 3 x 3 grid,
-    // its outer cells shared with the neighbouring sides.
-    constexpr float kEdge = 0.56f;  // where a side's edge cells start (the middle cell is -kEdge .. kEdge)
+    // Which side, edge or corner is under the mouse. Each side is split into 3 x 3 boxes: the
+    // outer ones are the edges and corners.
+    constexpr float kEdge = 0.56f;  // where the edge boxes start
     const float cuts[4] = {-1.0f, -kEdge, kEdge, 1.0f};
     glm::vec3 hot(0.0f);
     if ((hovered && !ImGui::IsItemActive()) || clicked) {
@@ -219,7 +221,7 @@ void drawViewCube(AppContext& ctx, ImVec2 lo, ImVec2 hi) {
     };
     drawAxes(false);
 
-    // The sides facing us, each shaded a little by how it's turned.
+    // The sides that face us, each a little lighter or darker.
     const ImU32 outline = light ? IM_COL32(120, 126, 138, 255) : IM_COL32(20, 22, 27, 255);
     const ImU32 textColour = light ? IM_COL32(52, 58, 70, 255) : IM_COL32(228, 232, 240, 255);
     const ImVec4 accent = ImGui::GetStyleColorVec4(ImGuiCol_CheckMark);
@@ -243,11 +245,11 @@ void drawViewCube(AppContext& ctx, ImVec2 lo, ImVec2 hi) {
         }
         dl->AddQuad(at(-1, -1), at(1, -1), at(1, 1), at(-1, 1), outline, 1.2f * s);
         if (facing < 0.22f) continue;
-        // Its name, painted on the side: written flat, then each letter's corners moved onto it.
+        // The name on the side: written flat first, and then every letter is moved onto the cube.
         ImGui::PushFont(nullptr, 15.5f);
         const ImVec2 sz = ImGui::CalcTextSize(side.name);
         const int before = dl->VtxBuffer.Size;
-        dl->AddText(c, textColour, side.name);  // (inside the clip area, or nothing is written)
+        dl->AddText(c, textColour, side.name);  // (it has to be inside the picture, or nothing is written)
         for (int k = before; k < dl->VtxBuffer.Size; ++k) {
             ImDrawVert& vert = dl->VtxBuffer[k];
             vert.pos = at((vert.pos.x - c.x - 0.5f * sz.x) / half, -(vert.pos.y - c.y - 0.5f * sz.y) / half);
@@ -256,14 +258,14 @@ void drawViewCube(AppContext& ctx, ImVec2 lo, ImVec2 hi) {
     }
     drawAxes(true);
 
-    // Arrows round it: an eighth of a turn each.
+    // The arrows around it: an eighth of a turn each.
     const float ar = 7.5f * s, off = reach + 8.0f * s;
     if (arrowButton("##up", ImVec2(c.x, c.y - off), ar, 0, light)) cam.lookFrom({cam.yaw, std::min(90.0f, cam.pitch + 45.0f)});
     if (arrowButton("##right", ImVec2(c.x + off, c.y), ar, 1, light)) cam.lookFrom({cam.yaw + 45.0f, cam.pitch});
     if (arrowButton("##down", ImVec2(c.x, c.y + off), ar, 2, light)) cam.lookFrom({cam.yaw, std::max(-90.0f, cam.pitch - 45.0f)});
     if (arrowButton("##left", ImVec2(c.x - off, c.y), ar, 3, light)) cam.lookFrom({cam.yaw - 45.0f, cam.pitch});
 
-    // Under it: Fit, and the options menu behind a small cube.
+    // Below it: Fit, and a menu with options.
     const float bh = ImGui::GetFrameHeight(), fitW = 40.0f * s, menuW = 46.0f * s, gap = 6.0f * s;
     const ImVec2 row(c.x - 0.5f * (fitW + gap + menuW), c.y + off + 14.0f * s);
     ImGui::SetCursorScreenPos(row);

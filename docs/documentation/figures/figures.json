@@ -20,6 +20,13 @@
   "x": 380,
   "y": 150
  },
+ "balance": {
+  "file": "balance.png",
+  "h": 1112,
+  "w": 530,
+  "x": 1394,
+  "y": 28
+ },
  "cover": {
   "file": "cover.png",
   "h": 468,
@@ -32,6 +39,13 @@
   "h": 1112,
   "w": 1026,
   "x": 367,
+  "y": 28
+ },
+ "envelope": {
+  "file": "envelope.png",
+  "h": 1112,
+  "w": 530,
+  "x": 1394,
   "y": 28
  },
  "handles": {
@@ -152,6 +166,13 @@
   "w": 1364,
   "x": 280,
   "y": 20
+ },
+ "structure": {
+  "file": "structure.png",
+  "h": 1112,
+  "w": 1553,
+  "x": 367,
+  "y": 28
  },
  "top": {
   "file": "top.png",

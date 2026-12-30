@@ -1,0 +1,13 @@
+# The same airplane without its tailplane, propeller at zero thrust. NASA TN D-5857, figure 12(a).
+# Drag is left out: with the propeller running it is not the airplane's own.
+# pitch [deg], lift and pitching moment coefficients
+-4,-0.03,-0.1
+0,0.253,-0.074
+4,0.54,-0.054
+8,0.806,-0.02
+12,1.069,0
+14,1.18,0.01
+16,1.233,0.014
+18,1.26,0.02
+20,1.263,-0.02
+22,1.239,-0.04

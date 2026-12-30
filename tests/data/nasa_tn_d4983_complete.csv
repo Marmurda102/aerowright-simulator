@@ -1,0 +1,16 @@
+# Light twin-engine low-wing airplane, full size, propellers removed, gear and flaps up, tailplane at 0.
+# Fink and Freeman, NASA TN D-4983 (1969), figure 5(a), https://ntrs.nasa.gov/citations/19690007971
+# Reynolds number 2.96 million. Read off the graph: lift within about 0.01, drag 0.003, moment 0.01.
+# pitch [deg], lift, drag and pitching moment coefficients (moment about 10% of the mean chord)
+-3.7,-0.04,0.035,0.13
+-1.7,0.145,0.034,0.1
+0.3,0.305,0.033,0.06
+2.3,0.475,0.044,0.03
+4.3,0.631,0.051,-0.02
+6.25,0.824,0.07,-0.045
+8.3,1.003,0.087,-0.085
+10.9,1.168,0.122,-0.12
+12.3,1.229,0.16,-0.155
+14.75,1.23,0.245,-0.18
+16.3,1.25,0.285,-0.225
+18.3,1.19,0.36,-0.295

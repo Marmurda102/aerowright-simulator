@@ -21,7 +21,7 @@ SectionPicture computeSectionPicture(const aero::PanelAirfoil& airfoil, double a
     const double a = alphaDeg * 3.14159265358979323846 / 180.0;
     const double c = std::cos(a), s = std::sin(a);
     const glm::dvec2 pivot(0.25, 0.0);
-    // Airfoil frame -> picture (nose up by alpha) and back.
+    // Turns the airfoil nose up for the picture, and back again.
     const auto toPicture = [&](glm::dvec2 p) {
         const glm::dvec2 d = p - pivot;
         return pivot + glm::dvec2(c * d.x + s * d.y, -s * d.x + c * d.y);
@@ -36,7 +36,7 @@ SectionPicture computeSectionPicture(const aero::PanelAirfoil& airfoil, double a
     };
     const auto inside = [&](glm::dvec2 q) { return airfoil.inside(toAirfoil(q)); };
 
-    // Pressure everywhere (Bernoulli: Cp = 1 - (V / V_inf)^2).
+    // The pressure everywhere. Faster air means less pressure (Bernoulli).
     pic.gw = quick ? 121 : 181;
     pic.gh = quick ? 79 : 117;
     pic.cp.assign(static_cast<std::size_t>(pic.gw) * pic.gh, std::numeric_limits<float>::quiet_NaN());
@@ -50,7 +50,7 @@ SectionPicture computeSectionPicture(const aero::PanelAirfoil& airfoil, double a
         }
     });
 
-    // Flow lines from the left edge, followed with fixed-length steps.
+    // Air lines, starting at the left edge.
     const double kStep = quick ? 0.02 : 0.012;
     std::vector<std::vector<glm::vec2>> traced(static_cast<std::size_t>(std::max(lineCount, 0)));
     parallelFor(lineCount, [&](int k) {
@@ -75,7 +75,7 @@ SectionPicture computeSectionPicture(const aero::PanelAirfoil& airfoil, double a
         if (line.size() > 1) pic.lines.push_back(std::move(line));
     }
 
-    // Outline, and the points where the air leaves each surface.
+    // The outline, and the points where the air lets go.
     const auto& nodes = airfoil.nodes();
     for (const auto& p : nodes) pic.outline.emplace_back(toPicture(p));
     std::size_t le = 0;
@@ -83,7 +83,7 @@ SectionPicture computeSectionPicture(const aero::PanelAirfoil& airfoil, double a
         if (nodes[i].x < nodes[le].x) le = i;
     }
     const auto surfacePoint = [&](bool upper, double x) {
-        // Upper: nodes 0..le run trailing edge -> leading edge; lower: le..end.
+        // The top runs from the back edge to the front, and the bottom from the front to the back.
         const std::size_t from = upper ? 0 : le, to = upper ? le : nodes.size() - 1;
         glm::dvec2 best = nodes[from];
         double bestDist = 1e9;
@@ -101,16 +101,14 @@ SectionPicture computeSectionPicture(const aero::PanelAirfoil& airfoil, double a
     if (pic.separatedUpper) pic.separationUpper = glm::vec2(toPicture(surfacePoint(true, pic.section.separationUpper)));
     if (pic.separatedLower) pic.separationLower = glm::vec2(toPicture(surfacePoint(false, pic.section.separationLower)));
 
-    // Dead air behind an upper-surface separation: the surface from the
-    // separation point to the trailing edge, then a wake that widens downstream.
-    // (Only when it starts well forward of the trailing edge: a little
-    // separation right at the back is normal and too small to show.)
+    // The dead air behind a stall. It starts where the air lets go and gets wider behind the wing.
+    // A little at the very back is normal, and not drawn.
     if (pic.separatedUpper && pic.section.separationUpper < 0.8) {
         const double xs = pic.section.separationUpper;
         for (std::size_t i = 0; i <= le; ++i) {
-            if (nodes[i].x >= xs) pic.deadAir.emplace_back(toPicture(nodes[i]));  // trailing edge -> separation point
+            if (nodes[i].x >= xs) pic.deadAir.emplace_back(toPicture(nodes[i]));  // from the back edge to where the air lets go
         }
-        std::reverse(pic.deadAir.begin(), pic.deadAir.end());  // separation point -> trailing edge
+        std::reverse(pic.deadAir.begin(), pic.deadAir.end());  // and the other way round
         const glm::vec2 sep = pic.separationUpper, te = pic.trailingEdge;
         const float height = static_cast<float>(0.06 + 0.35 * (1.0 - xs) * std::max(0.3, std::sin(std::abs(a)) * 3.0));
         const float tail = 0.75f;

@@ -1,4 +1,4 @@
-// The guide (Help > Guide to every value) explains every value people see.
+// Checks that the guide explains every value people see.
 
 #include <set>
 #include <string>

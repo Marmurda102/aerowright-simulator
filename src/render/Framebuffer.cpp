@@ -30,7 +30,7 @@ void Framebuffer::resize(int width, int height, int samples) {
     height_ = height;
     samples_ = samples;
 
-    // Texture the UI displays (also the target when MSAA is off).
+    // The picture the app shows.
     glGenTextures(1, &resolveTexture_);
     glBindTexture(GL_TEXTURE_2D, resolveTexture_);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);

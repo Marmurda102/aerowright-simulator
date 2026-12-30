@@ -1,0 +1,23 @@
+# The Pazy wing: weights hung from the tip of a real 550 mm wing, lying flat.
+# Measured by Avin, Raveh, Drachinsky, Ben-Shmuel and Tur, AIAA Journal, 2022,
+# doi 10.2514/1.J060621. Values as listed in the reference data of AeroBeams.jl
+# (test/referenceData/Pazy/bending_u3VsMass_Exp.txt).
+# Spar: an aluminium 7075 plate, 550 mm long and 60 mm wide (NASA, 3rd Aeroelastic
+# Prediction Workshop, Large Deflection Working Group), 2.25 mm thick (Mertens,
+# Sodja, Sciacchitano and van Oudheusden, AIAA 2022-1344). Plastic ribs around it.
+# mass at the tip [kg], tip moves down [% of the length]
+0.2,4.2039
+0.4,8.3709
+0.6,12.484
+0.8,16.394
+1.0,21.102
+1.2,24.403
+1.4,28.488
+1.6,31.803
+1.8,34.901
+2.0,37.701
+2.2,40.393
+2.4,43.599
+2.6,45.899
+2.8,48.050
+3.0,50.011

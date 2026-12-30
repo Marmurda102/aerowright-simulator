@@ -28,7 +28,7 @@ bool dockSpaceWithDefaultLayout(bool reset) {
         ImGui::DockBuilderDockWindow(kPropertiesWindow, leftBottom);
         ImGui::DockBuilderDockWindow(kViewportWindow, centre);
         ImGui::DockBuilderDockWindow(kTunnelWindow, centre);
-        for (const char* window : {kGraphsWindow, kSpanWindow, kResultsWindow, kPlotsWindow, kConsoleWindow}) ImGui::DockBuilderDockWindow(window, right);
+        for (const char* window : {kGraphsWindow, kBalanceWindow, kEnvelopeWindow, kStructureWindow, kSpanWindow, kResultsWindow, kPlotsWindow, kConsoleWindow}) ImGui::DockBuilderDockWindow(window, right);
         ImGui::DockBuilderFinish(dockId);
     }
     ImGui::DockSpaceOverViewport(dockId, viewport, ImGuiDockNodeFlags_None);

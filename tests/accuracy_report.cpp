@@ -1,5 +1,5 @@
-// Writes Aerowright's curves for every measured shape as JSON, for
-// tools/make-validation-page.py:   aerowright_accuracy > curves.json
+// Writes the curves for every measured shape to a file, for tools/make-validation-page.py:
+// aerowright_accuracy > curves.json
 
 #include <cstdio>
 #include <future>
@@ -62,7 +62,7 @@ int main() {
         first = false;
     }
     out += "],\n\"sweep\":[";
-    // A long wing (aspect ratio 8, taper 2, NACA 2412, Reynolds number 9 million) at more and more sweep.
+    // A long wing at more and more sweep.
     for (int sweep = 0; sweep <= 40; sweep += 5) {
         aero::SurfaceInput w;
         w.airfoil = airfoilFor(2412);
@@ -75,7 +75,32 @@ int main() {
         const Summary s = summarise(wingCurve({{w}, 128.0, 4.0}, 9e6, 12.0, 28.0, 1.0));
         out += (sweep ? "," : "") + ("[" + num(sweep) + "," + num(s.mostLift) + "]");
     }
-    out += "]\n}\n";
+    out += "],\n\"aircraft\":{";
+    // Whole aircraft: [pitch, lift, drag, moment].
+    const auto whole = [](const Aircraft& a, double to) {
+        std::vector<double> angles;
+        for (double x = -4.0; x <= to; x += 1.0) angles.push_back(x);
+        std::string s = "[";
+        for (const AircraftPoint& p : aircraftCurve(a, angles)) s += (s.size() > 1 ? "," : "") + ("[" + num(p.angle) + "," + num(p.cl) + "," + num(p.cd) + "," + num(p.cm) + "]");
+        return s + "]";
+    };
+    out += "\"single\":" + whole(lightSingle(true), 22.0) + ",\n\"singleNoTail\":" + whole(lightSingle(false), 22.0) + ",\n\"twin\":" +
+           whole(lightTwin(true), 19.0) + ",\n\"twinNoTail\":" + whole(lightTwin(false), 19.0) + ",\n\"swept\":[";
+    first = true;
+    for (const auto& r : loadData("naca_report_1096.csv")) {  // how fast our twist and lift grow with pitch
+        const auto c = aircraftCurve(sweptModel(r[0], r[1], r[2], r[3]), {-4.0, -2.0, 0.0, 2.0, 4.0});
+        out += (first ? "" : ",") + ("[" + num(momentSlope(c, -4.0, 4.0)) + "," + num((c.back().cl - c.front().cl) / 8.0) + "]");
+        first = false;
+    }
+    out += "]},\n\"bending\":{\"pazy\":[";
+    for (int i = 0; i <= 31; ++i) out += (i ? "," : "") + ("[" + num(0.1 * i) + "," + num(100.0 * pazyTip(0.1 * i)) + "]");
+    out += "],\n\"airliners\":[";
+    first = true;
+    for (const auto& w : testedWings()) {
+        out += (first ? "" : ",") + ("[\"" + std::string(w.name) + "\"," + num(w.load) + "," + num(w.measured) + "," + num(w.ours) + "]");
+        first = false;
+    }
+    out += "]}\n}\n";
     std::fputs(out.c_str(), stdout);
     return 0;
 }

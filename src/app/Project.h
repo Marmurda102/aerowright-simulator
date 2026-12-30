@@ -1,6 +1,6 @@
 #pragma once
-// What the user is designing and the conditions it's tested in, plus
-// everything worked out from them.
+// Everything about a design: its parts, the wind it is tested in, and the values worked out from
+// them.
 
 #include <cstdint>
 #include <string>
@@ -20,148 +20,150 @@
 namespace aw {
 
 struct TestConditions {
-    double airspeed = 20.0;          // freestream speed [m/s]
+    double airspeed = 20.0;          // speed of the wind [m/s]
     double altitude = 0.0;           // [m]
-    double temperatureOffset = 0.0;  // ISA deviation [K]
-    double angleOfAttack = 4.0;      // [deg]
+    double temperatureOffset = 0.0;  // hotter or colder than a standard day [K]
+    double angleOfAttack = 4.0;      // pitch [deg]
 };
 
-// Resolution limits the app can draw (Properties panel and file loading use them).
+// How finely a wing may be drawn.
 inline constexpr int kMinAirfoilPoints = 21;
 inline constexpr int kMaxAirfoilPoints = 401;
 inline constexpr int kMinSpanStations = 4;
 inline constexpr int kMaxSpanStations = 200;
 inline constexpr double kMinMassScale = 0.01, kMaxMassScale = 100.0;
-inline constexpr std::size_t kMaxParts = 64;  // keeps meshes and solver sizes bounded (also for files from elsewhere)
+inline constexpr std::size_t kMaxParts = 64;  // keeps designs, and files from elsewhere, to a sensible size
 
-// Particle wind tunnel choices (saved so a project reopens the same test).
+// The settings of live air, saved with the design.
 struct TunnelSettings {
-    int testCase = 1;           // 0 = cylinder Re 20 (steady), 1 = cylinder Re 100 (shedding), 2 = my wing
-    int cellsPerDiameter = 20;  // cylinders: 20 or 40 cells per diameter; wing: 20 = normal, 40 = fine detail
+    int testCase = 1;           // 0 and 1 = the cylinder tests, 2 = my wing
+    int cellsPerDiameter = 20;  // detail: 20 = normal, 40 = fine
     int view = 1;               // 0 = speed, 1 = swirl
     int sliceView = 0;          // wing: 0 = side, 1 = top
     double slicePosition = 0.3; // wing side view: 0 = root .. 1 = tip
-    bool smoke = true;          // draw smoke (tracer particles) on the picture
-    bool lines = true;          // draw flow lines (streamlines) coloured by swirl
+    bool smoke = true;          // draw smoke on the picture
+    bool lines = true;          // draw flow lines on the picture
     int slicePart = 0;          // which part the tunnel's picture cuts through
-    // Timed test: sweep 0 = angle [deg], 1 = airspeed [m/s], 2 = altitude [m].
+    // The test: 0 = pitch [deg], 1 = airspeed [m/s], 2 = altitude [m].
     int testWhat = 0;
     double testFrom[3] = {-4.0, 5.0, 0.0};
     double testTo[3] = {22.0, 40.0, 5000.0};
     double testSeconds = 10.0;
 };
 
-// What a part is for. Wing, Tail and Fin are wing-like surfaces made from an
-// airfoil (the kind only sets sensible starting values and the name). Body is
-// the plane's body (fuselage): no airfoil, only drag. Engine: a propeller or a
-// jet (thrust, plus the drag of its nacelle).
+// What a part is. Wings, tails and fins are made from an airfoil and work the same way. A body
+// only has drag. An engine is a propeller or a jet, with thrust and a little drag.
 enum class PartKind { Wing, Tail, Fin, Body, Engine };
 const char* partKindName(PartKind kind);
 
-// One wing-like part. mirror: it has a twin on the other side of the centre
-// line (wings, tails); without, only the right half exists (a centre fin).
+// One part. mirror: it has a twin on the other side, as wings and tails do. A fin in the middle
+// has none.
 struct Part {
     std::string name = "Wing";
     PartKind kind = PartKind::Wing;
     Naca4Params airfoil{0.02, 0.4, 0.12, true};  // NACA 2412
     WingParams wing;
-    BodyParams body;           // used when kind == Body
-    EngineParams engine;       // used when kind == Engine (position = front of the nacelle)
-    glm::dvec3 position{0.0};  // root leading edge [m] (a body's nose tip): x back, y right, z up
+    BodyParams body;           // for a body
+    EngineParams engine;       // for an engine
+    glm::dvec3 position{0.0};  // the front of its inner end, or a body's nose [m]: x back, y right, z up
     bool mirror = true;
 
-    // Parts follow what they're fixed to (see syncMounts). mountedOn: the
-    // part it's fixed to (-1 = none).
-    //   An engine under a wing: mountShare = how far out along it (0 root,
-    //   1 tip), mountOffset = its small shift from the standard spot there.
-    //   A wing, tail or fin (or an engine) on a body: mountShare = where along
-    //   the body (0 nose, 1 tail), mountOffset = (0, sideways [m], height on
-    //   the body from -1 bottom to 1 top).
-    // Not saved: worked out again from where the parts sit when a design is opened.
+    // What the part is fixed to, so it can follow it. mountedOn is that part (-1 = none).
+    //   An engine under a wing: mountShare is how far out (0 to 1), mountOffset a small shift from
+    //   the normal place.
+    //   A part on a body: mountShare is how far back (0 to 1), mountOffset holds how far to the
+    //   side [m] and how high (-1 bottom to 1 top).
+    // This isn't saved. It is worked out again when a design is opened.
     int mountedOn = -1;
     double mountShare = 0.0;
     glm::dvec3 mountOffset{0.0};
-    glm::dvec3 placedAt{1e300};  // where syncMounts last put it (a change means the user moved it)
+    glm::dvec3 placedAt{1e300};  // where it was last put; if it is somewhere else, the user moved it
 
     // Length of one side [m] (the span is tip to tip for a mirrored pair).
     [[nodiscard]] double halfSpan() const { return 0.5 * wing.span; }
     [[nodiscard]] bool isBody() const { return kind == PartKind::Body; }
     [[nodiscard]] bool isEngine() const { return kind == PartKind::Engine; }
     [[nodiscard]] bool lifts() const { return kind != PartKind::Body && kind != PartKind::Engine; }
-    // Bodies and engines are drawn and handled as body shapes (an engine as its nacelle).
+    // Bodies and engines are drawn and handled in the same way.
     [[nodiscard]] bool bodyLike() const { return !lifts(); }
     [[nodiscard]] BodyParams bodyShape() const { return isEngine() ? nacelleShape(engine) : body; }
 };
 
-// Starting values for a new part of the given kind, placed behind or on top
-// of the main wing.
+// Sensible values for a new part of this kind.
 Part makePart(PartKind kind, const Part& mainWing);
 
-// A new wing for this design: a copy of its main wing (above it), or, on a
-// body with no wing yet, a wing sized and placed to suit that body.
+// A new wing: a copy of the main wing above it, or one that suits the body if there is no wing
+// yet.
 struct Project;
 Part makeWingFor(const Project& project);
 
-// Where a part's root goes to sit on a body: x along the body from its nose
-// (share of the length), z from -1 (bottom) to 1 (top).
+// A place on a body: how far back (0 to 1) and how high (-1 bottom to 1 top).
 glm::dvec3 pointOnBody(const Part& body, double alongShare, double heightShare);
 
-// Where an engine hangs under a wing (root leading edge at `root`), `share` of
-// the way to the tip.
+// Where an engine hangs under a wing, `share` of the way to the tip.
 glm::dvec3 underWing(const glm::dvec3& root, double halfSpan, double sweepDeg, double dihedralDeg, double share, double length, double diameter);
 
-// Where a jet engine hangs under this wing, `share` of the way to the tip: its
-// casing against the underside, whatever the wing's thickness, camber, sweep
-// and tilt, with most of it ahead of the leading edge.
+// Where a jet engine hangs under this wing: right against it, whatever its shape, and mostly in
+// front of it.
 glm::dvec3 jetSpot(const Part& wing, const Part& engine, double share);
 
-// How far out along the wing a jet engine belongs (0 root, 1 tip), from the
-// wing's taper and the engine's weight against the plane's, clear of the body.
-// beyond: the share of the next engine in, if there is one (0 = none).
-// Returns less than 0 if the wing is too short to carry it.
+// How far out a jet engine belongs (0 = inner end, 1 = tip), from the wing's shape and the
+// engine's weight. beyond: where the next engine further in is (0 = none).
+// Below 0 if the wing is too short for it.
 double jetShare(const Project& project, const Part& wing, const Part& engine, double beyond = 0.0);
 
-// Puts the plane's wing-mounted jets where they belong on this wing. Jets on
-// the body (at the tail or inside it) and propellers stay where they are.
+// Moves the jets under the wing to where they belong. Other engines stay where they are.
 void fitJetsToWing(Project& project, int wingIndex);
 
-// Parts follow what they're fixed to: wings, tails and fins (and engines
-// not under a wing) follow the body they sit on; engines follow the wing they
-// hang from. A part the user moved (or a new one) is fixed again to whatever
-// it now sits on, if anything; a fixed part is then put back in its place on
-// its body or wing, wherever that has moved to or however it has changed.
-// Returns true if any part moved.
+// Makes parts follow what they are fixed to. Wings, tails and fins follow their body, and engines
+// follow their wing. A part that was moved by hand is fixed to whatever it sits on now.
+// True if anything moved.
 struct Project;
 bool syncMounts(Project& project);
 
-// A wing's span along the body, in shares of the body's length, and its
-// height, -1 (bottom) to 1 (top): the inverse of pointOnBody.
+// The other way round: how far back and how high a wing sits on a body.
 glm::dvec2 placeOnBody(const Part& body, const glm::dvec3& point);
 
-// The same wing scaled (span and chords together) to the given span.
+// The same wing, made bigger or smaller to fit this span.
 Part scaledToSpan(const Part& wing, double span);
 
-// A design with `wing` as its main wing: the wing takes the old main wing's
-// place (and its engines), scaled to the old wing's span if `resize`.
-// A design with no wing gets it on its body (or at the centre).
+// The design with `wing` as its main wing. It takes the old one's place and its engines, and its
+// span if `resize`.
 void useAsMainWing(Project& project, Part wing, bool resize);
 
-// Which section a design belongs to: Airfoil = wings only; Airframe = a whole plane.
+// The two kinds of design: Airfoil = only wings, Airframe = a whole plane.
 enum class DesignKind { Airfoil, Airframe };
+
+inline constexpr double kDefaultLoadAt = 0.35;
+
+// How strong it has to be (see Envelope.h).
+enum class StrengthClass { Normal, Aerobatic, Airliner };
+
+// The spar, the strong beam inside the main wing (see Structure.h): a flat strip (cap) under the
+// top skin, another above the bottom skin, and walls between them.
+enum class WingMaterial { Aluminium, CarbonFibre, Wood, Steel };
+struct SparDesign {
+    WingMaterial material = WingMaterial::Aluminium;
+    double width = 0.10;  // width of the strips, as a share of the chord
+    double cap = 0.0;     // how thick they are at the body [m]; 0 = choose one that fits
+};
 
 struct Project {
     std::string name = "Sample wing";
     DesignKind kind = DesignKind::Airfoil;
-    std::vector<Part> parts{Part{}};  // may be empty (a blank design); parts[0], if any, is the main wing (sets the reference area)
+    std::vector<Part> parts{Part{}};  // may be empty. The first one is the main wing
     int airfoilPointsPerSide = 81;
     TestConditions conditions;
     TunnelSettings tunnel;
     double mass = 0.0;  // the whole plane, loaded [kg]; 0 = not set (then there are no flight numbers)
-    bool massAuto = false;   // airframes: the mass follows the parts (see Mass.h); false = typed in
-    double massScale = 1.0;  // how heavily this plane is built and loaded, next to a typical one
+    bool massAuto = false;   // true: the mass follows the parts (see Mass.h)
+    double massScale = 1.0;  // heavier or lighter built than a normal plane
+    double loadAt = kDefaultLoadAt;  // where the load (pilot, fuel, battery) sits: 0 = the body's nose, 1 = its tail (see Balance.h)
+    StrengthClass strength = StrengthClass::Normal;
+    SparDesign spar;
 
-    // The main wing: the first wing, else the first part that makes lift (a
-    // tail or fin). A default wing (never drawn) when there is none.
+    // The main wing: the first wing, or else the first tail or fin. If there is none, a normal
+    // wing that is never drawn.
     [[nodiscard]] const Part& main() const {
         static const Part kNone{};
         for (const Part& p : parts) {
@@ -187,23 +189,19 @@ struct Project {
     }
 };
 
-// Adds copies of these parts to a design (Paste, Duplicate). They go where they
-// were copied from; if a part is already there, a wing goes behind it and a
-// body or engine beside it. An airfoil design takes only the wings.
-// Returns how many were added: all that fit, or none if the design would get too many.
+// Adds copies of parts (Paste, Duplicate). They go where they were copied from, or beside it if
+// something is there already. An airfoil design only takes wings.
+// Gives back how many were added: all of them, or none if there would be too many.
 int pasteParts(Project& project, const std::vector<Part>& parts);
 
 struct ProjectResults;
-// How far one press of an arrow key moves a part of this design [m]: a round
-// number near 1/200 of the design's longest side.
+// How far one press of an arrow key moves a part [m]. A round number that suits the design's size.
 double nudgeStep(const ProjectResults& results);
-// Moves a part. A mirrored part's root stays on the centre line or to its right.
+// Moves a part. One with a twin never crosses the middle.
 void nudgePart(Part& part, const glm::dvec3& by);
 
-// Stretch a part or a whole design: sx along the length (x, nose to tail),
-// sy across (y, the width) and sz up (z, the height). Chords, span, sweep,
-// dihedral, thickness and positions all follow, so the shape stays the same
-// shape stretched (thickness and camber are kept within their limits).
+// Stretches a part or a whole design: sx = longer, sy = wider, sz = higher. Everything follows,
+// within its limits.
 void scalePart(Part& part, double sx, double sy, double sz);
 void scaleDesign(Project& project, double sx, double sy, double sz);
 
@@ -219,26 +217,29 @@ struct DesignTemplate {
     const char* about;
     DesignKind kind;
     Project (*make)();
+    double loadAt = kDefaultLoadAt;  // airframes: puts the balance point where such planes have it
+    StrengthClass strength = StrengthClass::Normal;
+    WingMaterial material = WingMaterial::Aluminium;
 };
 const std::vector<DesignTemplate>& designTemplates();
-// Template i of designTemplates(), or a blank design: -1 = blank wing, -2 = blank airframe.
+// One of designTemplates(), or an empty design: -1 = wing, -2 = airframe.
 Project makeDesign(int templateIndex);
 
 // Ready-made designs (File > New from preset, the home screen's model).
 Project presetSampleWing();
 Project presetGlider();     // wing, tail and fin
-Project presetFlyingWing(); // rounded B-2-like flying wing, no tail
+Project presetFlyingWing(); // a flying wing with no tail, like the B-2
 
 struct ProjectResults {
-    std::vector<glm::dvec2> outline;  // main wing's airfoil, unit chord, Selig order
+    std::vector<glm::dvec2> outline;  // the main wing's airfoil as points
     Mesh wingMesh;                    // every part together
-    std::vector<std::pair<std::uint32_t, std::uint32_t>> partTriangles;  // per part: first index, index count
-    std::vector<std::pair<std::uint32_t, std::uint32_t>> partEdges;      // per part: first edge point, count
-    WingGeometry geometry;            // main wing (reference area and chord)
-    double referenceArea = 0.0;       // main wing planform area, both sides if mirrored [m^2]
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> partTriangles;  // for each part: its first triangle point, and how many
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> partEdges;      // for each part: its first edge point, and how many
+    WingGeometry geometry;            // the main wing's size
+    double referenceArea = 0.0;       // the main wing's area, both sides [m^2]
     AirState air;
-    double dynamicPressure = 0.0;     // [Pa]
-    double reynoldsMac = 0.0;         // based on mean aerodynamic chord
+    double dynamicPressure = 0.0;     // the push of the wind [Pa]
+    double reynoldsMac = 0.0;         // with the wing's average chord
     double reynoldsRoot = 0.0;
     double reynoldsTip = 0.0;
     double mach = 0.0;

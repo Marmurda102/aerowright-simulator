@@ -24,7 +24,7 @@ const COMDLG_FILTERSPEC kFilters[] = {
     {L"Aerowright project (*.awproj)", L"*.awproj"},
 };
 
-// Releases a COM pointer when it goes out of scope.
+// Lets go of a Windows object by itself.
 template <typename T>
 struct ComPtr {
     T* p = nullptr;

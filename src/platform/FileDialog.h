@@ -1,7 +1,5 @@
 #pragma once
-// The standard Windows Open and Save windows for .awproj project files.
-// Both block until the user picks a file or cancels (nothing chosen = empty).
-// COM must be started on the calling thread (App does this at start-up).
+// Windows' own Open and Save windows. The app waits until a file is picked (nothing = cancelled).
 
 #include <filesystem>
 #include <optional>
@@ -11,8 +9,7 @@ struct GLFWwindow;
 
 namespace aw::dialogs {
 
-// The window starts in startFolder every time, so files stay together unless the
-// user picks another place. A startFolder that doesn't exist is skipped.
+// It always starts in startFolder, so files stay together. A folder that doesn't exist is skipped.
 std::optional<std::filesystem::path> openProject(GLFWwindow* owner, const std::filesystem::path& startFolder);
 std::optional<std::filesystem::path> saveProject(GLFWwindow* owner, const std::filesystem::path& startFolder,
                                                  const std::filesystem::path& suggestedFile);

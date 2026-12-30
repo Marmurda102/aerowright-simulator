@@ -1,9 +1,8 @@
 #pragma once
-// Autosave and crash recovery. While there are unsaved changes, the design is
-// copied every few minutes to saves\Backups as an .awproj
-// with a small .json beside it (which file it came from, when). A clean exit,
-// a save, or New / Open deletes the copy, so a copy found at start-up means
-// the last run crashed or was killed: the app offers to restore it.
+// Autosave. While there are unsaved changes, a copy of the design is saved in saves\Backups every
+// few minutes, with a small .json file that says where it came from.
+// Saving or closing normally deletes the copy. So if there is one when the app starts, the last
+// run crashed, and the app offers to bring the work back.
 
 #include <filesystem>
 #include <optional>
@@ -14,7 +13,7 @@
 namespace aw::autosave {
 
 struct Info {
-    std::filesystem::path originalFile;  // the .awproj being edited; empty if never saved
+    std::filesystem::path originalFile;  // the design's own file; empty if it was never saved
     std::string projectName;
     std::string savedAt;                 // local time, "2026-12-18 21:04"
 };
@@ -22,7 +21,7 @@ struct Info {
 // Writes `file` (an .awproj) and its .json beside it.
 bool write(const std::filesystem::path& file, const Project& project, const Info& info, std::string& error);
 
-// What the .json beside `file` says (empty fields if it's missing or damaged).
+// What the .json next to `file` says. Empty if it is missing or damaged.
 Info readInfo(const std::filesystem::path& file);
 
 // The newest autosave*.awproj in `dir`, if any.

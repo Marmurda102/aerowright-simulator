@@ -1,6 +1,6 @@
 #pragma once
-// Unit conversions. Everything inside Aerowright is SI; these are only for
-// showing numbers to the user and reading what they type.
+// Changes units, such as metres to feet. The app always works in metres, kilograms and seconds
+// inside. These are only for showing numbers and reading what is typed in.
 
 namespace aw::units {
 

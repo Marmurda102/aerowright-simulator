@@ -11,8 +11,7 @@ namespace aw::lbm {
 
 namespace {
 
-// Tiny fixed offsets for the inside ray, so it never runs exactly along an
-// edge or through a vertex that sits on a whole-number lattice line.
+// Tiny shifts, so the test line never runs exactly along an edge or through a corner.
 constexpr double kRayDy = 1.37e-7;
 constexpr double kRayDz = 2.71e-7;
 
@@ -24,7 +23,7 @@ MeshShape::MeshShape(const std::vector<glm::dvec3>& vertices, const std::vector<
     tris_.reserve(indices.size() / 3);
     for (std::size_t k = 0; k + 2 < indices.size(); k += 3) {
         Tri t{vertices[indices[k]], vertices[indices[k + 1]], vertices[indices[k + 2]], {}, {}};
-        if (glm::length(glm::cross(t.b - t.a, t.c - t.a)) <= 1e-14) continue;  // degenerate
+        if (glm::length(glm::cross(t.b - t.a, t.c - t.a)) <= 1e-14) continue;  // has no area
         t.lo = glm::min(t.a, glm::min(t.b, t.c));
         t.hi = glm::max(t.a, glm::max(t.b, t.c));
         lo_ = glm::min(lo_, t.lo);
@@ -64,9 +63,9 @@ bool MeshShape::inside(const glm::dvec3& p) const {
     for (const std::uint32_t i : *list) {
         const Tri& t = tris_[i];
         if (t.hi.x < p.x || py < t.lo.y || py > t.hi.y || pz < t.lo.z || pz > t.hi.z) continue;
-        // Barycentric coordinates of (py, pz) in the triangle projected onto the y-z plane.
+        // Whether the point is inside the triangle, seen from the front.
         const double d = (t.b.y - t.a.y) * (t.c.z - t.a.z) - (t.c.y - t.a.y) * (t.b.z - t.a.z);
-        if (d == 0.0) continue;  // edge-on to the ray
+        if (d == 0.0) continue;  // seen exactly from its edge
         const double u = ((py - t.a.y) * (t.c.z - t.a.z) - (t.c.y - t.a.y) * (pz - t.a.z)) / d;
         const double v = ((t.b.y - t.a.y) * (pz - t.a.z) - (py - t.a.y) * (t.b.z - t.a.z)) / d;
         if (u < 0.0 || v < 0.0 || u + v > 1.0) continue;
@@ -89,7 +88,7 @@ double MeshShape::entry(const glm::dvec3& a, const glm::dvec3& b) const {
             for (const std::uint32_t i : *list) {
                 const Tri& t = tris_[i];
                 if (t.hi.x < slo.x || t.lo.x > shi.x || t.hi.y < slo.y || t.lo.y > shi.y || t.hi.z < slo.z || t.lo.z > shi.z) continue;
-                // Moller-Trumbore, both faces.
+                // Where a line meets a triangle (Moller and Trumbore's method).
                 const glm::dvec3 e1 = t.b - t.a, e2 = t.c - t.a;
                 const glm::dvec3 pv = glm::cross(dir, e2);
                 const double det = glm::dot(e1, pv);

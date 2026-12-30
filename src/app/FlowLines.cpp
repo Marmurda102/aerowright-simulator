@@ -21,8 +21,7 @@ struct BodyAt {
     glm::dvec3 position{0.0};
 };
 
-// Pushes p out of any body it has entered, onto the body's surface (plus a
-// little), so the line slides around the body instead of through it.
+// If p is inside a body, moves it out to the skin, so that air lines slide around the body.
 void keepOutside(const std::vector<BodyAt>& bodies, glm::dvec3& p) {
     for (const BodyAt& b : bodies) {
         const double t = (p.x - b.position.x) / std::max(b.shape.length, 1e-9);
@@ -45,14 +44,11 @@ void keepOutside(const std::vector<BodyAt>& bodies, glm::dvec3& p) {
     }
 }
 
-// Each body (and engine casing) as a row of small sources along its middle
-// (slender-body theory): where the body gets fatter the source pushes air
-// out, where it narrows a sink pulls it back in. The air then curves round
-// the body smoothly instead of being pushed out of it at the last moment,
-// so neighbouring lines stay apart.
+// Makes the air curve around bodies. Where a body gets wider it pushes air out, and where it gets
+// narrower it pulls air in. This also keeps lines next to each other apart.
 struct Source {
     glm::dvec3 at{0.0};
-    double strength = 0.0;  // volume per second for a wind of 1 m/s [m^2]
+    double strength = 0.0;  // how much air it pushes out (wind = 1) [m^2]
     double core = 0.0;
 };
 
@@ -141,28 +137,27 @@ Extent measure(const Project& project) {
     return e;
 }
 
-// Which way a step heads, from -1 (down) to +1 (up): full colour at 2.5
-// degrees, so the strongest colours sit close to the plane.
+// Which way the air is going, from -1 (down) to +1 (up). 2.5 degrees already gives full colour, so
+// the strong colours stay close to the plane.
 float turnOf(const glm::dvec3& d, const glm::dvec3& wind, const glm::dvec3& up) {
     return static_cast<float>(std::clamp(std::atan2(glm::dot(d, up), std::max(std::abs(glm::dot(d, wind)), 1e-12)) / 0.044, -1.0, 1.0));
 }
 
 // ---- The 3D view's sheet of air ----
 
-// One half of a wing, tail or foreplane (fins stand edge-on to the sheet, so
-// they are left out).
+// One half of a wing or tail. Fins stand upright, so they are left out.
 struct WingHalf {
     const Part* part = nullptr;
     int index = 0;
     bool left = false;
-    double y0 = 0.0, y1 = 0.0;  // root and tip
+    double y0 = 0.0, y1 = 0.0;  // the inner end and the tip
     std::vector<const LiftingVortex*> strips;
 
     [[nodiscard]] bool covers(double y) const { return (y - y0) * (y - y1) <= 0.0; }
     [[nodiscard]] SectionPose at(double y) const {
         return sectionPose(part->wing, std::clamp((y - y0) / (y1 - y0), 0.0, 1.0), left, part->position);
     }
-    // How much of the chord the air follows at y (less than 1 past the stall).
+    // How much of the chord the air follows at y. Less than 1 in a stall.
     [[nodiscard]] double attachedAt(double y) const {
         const LiftingVortex *a = nullptr, *b = nullptr;  // the strips on each side of y
         double da = 1e30, db = 1e30;
@@ -200,10 +195,8 @@ std::vector<WingHalf> wingHalves(const Project& project, const std::vector<Lifti
     return out;
 }
 
-// airVelocity, but close to a wing each strip's lift is spread along its chord
-// the way a thin airfoil carries it (most near the front). One line of lift
-// would swing the air round itself; spread out, the air speeds up over the
-// top, slows underneath and follows the wing.
+// The same as airVelocity, but better close to a wing. There, the lift is spread over the chord,
+// as on a real wing, so the air speeds up over the top and slows down underneath.
 glm::dvec3 airNearWings(const std::vector<LiftingVortex>& vortices, double alphaDeg, const glm::dvec3& p, double core, bool quick) {
     const int pieces = quick ? 4 : 7;
     double weight[8], total = 0.0;
@@ -232,16 +225,15 @@ glm::dvec3 airNearWings(const std::vector<LiftingVortex>& vortices, double alpha
     return v;
 }
 
-// Keeps a line on the outside of the wings: on top if it arrived on top,
-// underneath if it arrived there. Past the stall the top line leaves the skin
-// where the air does and runs straight back over the dead air.
+// Keeps a line on its own side of the wing, top or bottom. In a stall, the line on top leaves the
+// skin and goes straight back over the dead air.
 class WingSkins {
 public:
     WingSkins(const std::vector<WingHalf>& halves, const glm::dvec3& wind) : halves_(halves), wind_(wind), side_(halves.size(), 0) {}
 
     void choose(std::size_t half, int side) { side_[half] = side; }
 
-    // Returns the chord of the wing p is beside, or 0 when it is clear of them all.
+    // The chord of the wing that p is next to, or 0 if there is none.
     double slide(glm::dvec3& p) {
         double beside = 0.0;
         for (std::size_t i = 0; i < halves_.size(); ++i) {
@@ -256,7 +248,7 @@ public:
             beside = std::max(beside, c);
             if (x <= 0.0 || x >= 1.0) continue;
             const Naca4Params& foil = h.part->airfoil;
-            constexpr double kGap = 0.012;  // clear of the skin, so the line is seen
+            constexpr double kGap = 0.012;  // a little off the skin, so that the line can be seen
             double top = naca4Camber(foil, x) + naca4Thickness(foil, x) + kGap;
             const double bottom = naca4Camber(foil, x) - naca4Thickness(foil, x) - kGap;
             const double attached = h.attachedAt(p.y);
@@ -290,7 +282,7 @@ std::vector<FlowLine> sheetLines(const Project& project, const std::vector<Lifti
     const auto flow = [&](const glm::dvec3& p) {
         return airNearWings(vortices, alphaDeg, p, core, quick) + std::cos(a) * sourceVelocity(sources, p);
     };
-    // The widest-chord wing at y is the one the sheet meets (the wing, not the tail).
+    // The wing the air meets first at y: the one with the longest chord, not the tail.
     const auto wingAt = [&](double y) {
         int best = -1;
         double chord = 0.0;
@@ -308,7 +300,7 @@ std::vector<FlowLine> sheetLines(const Project& project, const std::vector<Lifti
     const glm::dvec3 middle(hasWing ? project.main().position.x : centre.x, 0.0, hasWing ? project.main().position.z : centre.z);
     const double ahead = (middle.x - lo.x) + 0.45 * size, behind = (hi.x - middle.x) + 0.9 * size;
     const double fine = (quick ? 0.017 : 0.01) * size;
-    // Longer steps far from the design, short ones beside a wing.
+    // Long steps far away, short ones near a wing.
     const auto stepAt = [&](const glm::dvec3& p, double beside) {
         const glm::dvec3 out = glm::max(glm::max(lo - p, p - hi), glm::dvec3(0.0));
         const double step = std::min(fine * (1.0 + 5.0 * glm::length(out) / size), 6.0 * fine);
@@ -330,7 +322,7 @@ std::vector<FlowLine> sheetLines(const Project& project, const std::vector<Lifti
             const glm::dvec3 v1 = flow(p);
             if (glm::length(v1) < 1e-6) return;
             const glm::dvec3 v2 = flow(p + 0.5 * step * glm::normalize(v1));
-            // Air held still under the nose creeps along the skin; keep it going back.
+            // Air slows down a lot under the nose. Keep it moving back.
             const double speed = std::max(glm::length(v2), 0.05);
             const glm::dvec3 before = p;
             p += step * (glm::dot(v2, wind) > 0.0 ? glm::normalize(v2) : wind);
@@ -343,9 +335,9 @@ std::vector<FlowLine> sheetLines(const Project& project, const std::vector<Lifti
         }
     };
 
-    // Where each line has to start, upstream, to arrive exactly at the wing's
-    // front edge: guess, follow it there, correct by the miss.
-    constexpr int kCount = 38;  // even: no line meets the nose head-on
+    // Where a line has to start so that it hits the wing exactly at its front edge: guess, follow
+    // it, and correct by how far it missed.
+    constexpr int kCount = 38;  // an even number, so that no line hits the nose
     const double reach = std::max(1.45 * halfWidth, 0.35 * length);
     struct Start {
         glm::dvec3 at{0.0};
@@ -380,8 +372,8 @@ std::vector<FlowLine> sheetLines(const Project& project, const std::vector<Lifti
             s.height += miss;
         }
     });
-    // The others (round the body, past the tips) carry on level with the
-    // nearest line that does meet the wing.
+    // The other lines, around the body and past the tips, stay level with the nearest one that
+    // does meet the wing.
     const std::vector<Start> met = starts;
     for (int i = 0; i < kCount; ++i) {
         if (met[static_cast<std::size_t>(i)].half >= 0) continue;
@@ -421,7 +413,7 @@ std::vector<FlowLine> sheetLines(const Project& project, const std::vector<Lifti
             line.time[n - 1] = line.time[n - 2] + (line.time[n - 1] - line.time[n - 2]) * std::min(glm::length(edge - line.points[n - 2]) / full, 1.0);
             line.points[n - 1] = edge;
         }
-        // Parts here: one half over the top, the other underneath.
+        // The line splits here: one half goes over the top, the other underneath.
         FlowLine under = begin(line.points.back(), line.time.back());
         under.rake = i;
         WingSkins above(halves, wind), below(halves, wind);
@@ -466,9 +458,9 @@ std::vector<FlowLine> tunnelFlowLines(const Project& project, const std::vector<
     if (view == TunnelView::Nose || view == TunnelView::Back) return lines;  // those show the swirl (swirlSlice)
     if (view == TunnelView::Sheet3d) return sheetLines(project, vortices, alphaDeg, ext, core, quick);
 
-    // Side, top and bottom: evenly spaced starting points, followed from
-    // upstream of the design to behind it.
-    std::vector<glm::dvec3> through;  // points the lines pass (before the upstream shift)
+    // Side, top and bottom: lines that start evenly spaced, and are followed from in front of the
+    // plane to behind it.
+    std::vector<glm::dvec3> through;  // points on the lines, near the plane
     if (view == TunnelView::LeftSide || view == TunnelView::RightSide) {
         const double tall = std::max(hi.z - lo.z, 0.12 * length);
         const double reach = 0.5 * tall + 0.18 * length;
@@ -484,8 +476,7 @@ std::vector<FlowLine> tunnelFlowLines(const Project& project, const std::vector<
             through.push_back(glm::dvec3(hasWing ? wing.position.x : centre.x, -reach + 2.0 * reach * i / (kCount - 1), wingZ) + over * up);
         }
     }
-    // Fine steps near the design; longer ones far from it, where the air is
-    // nearly a straight, even wind.
+    // Short steps near the plane, long ones far away where the wind is even.
     const double fine = (quick ? 0.017 : 0.01) * size;
     const auto stepAt = [&](const glm::dvec3& p) {
         const glm::dvec3 out = glm::max(glm::max(lo - p, p - hi), glm::dvec3(0.0));
@@ -494,8 +485,7 @@ std::vector<FlowLine> tunnelFlowLines(const Project& project, const std::vector<
     lines.resize(through.size());
     parallelFor(static_cast<int>(through.size()), [&](int li) {
         const glm::dvec3& p0 = through[static_cast<std::size_t>(li)];
-        // Start far enough upstream (and end far enough behind) that the
-        // lines run off both edges of the picture, which is wide for a top view.
+        // Start and end far enough away for the lines to reach the edges of the picture.
         const double margin = 0.7 * length + 1.6 * size;
         const double back = (p0.x - lo.x) + margin;
         glm::dvec3 p = p0 - back * wind;
@@ -548,8 +538,7 @@ SwirlSlice swirlSlice(const Project& project, const std::vector<LiftingVortex>& 
     const double a = alphaDeg * kPi / 180.0;
     const glm::dvec3 wind(std::cos(a), 0.0, std::sin(a));
     s.up = glm::dvec3(-std::sin(a), 0.0, std::cos(a));
-    // Just behind the back corner of the wing tip, at its height, so the swirls
-    // sit where the tips are, however swept or raised the wing.
+    // Just behind the wing tips, so the swirls sit where the tips are.
     if (project.hasLiftingPart()) {
         const Part& wing = project.main();
         const glm::dvec3 tip = sectionPose(wing.wing, 1.0, false, wing.position).point(1.0, 0.0);
@@ -564,7 +553,7 @@ SwirlSlice swirlSlice(const Project& project, const std::vector<LiftingVortex>& 
     s.nUp = quick ? 41 : 67;
     s.flow.assign(static_cast<std::size_t>(s.ny * s.nUp), glm::vec2(0.0f));
     s.solid.assign(s.flow.size(), 0);
-    // A real tip swirl has a core a few percent of the span wide.
+    // The middle of a real swirl is a few percent of the span wide.
     const double core = 0.035 * halfWidth;
     const std::vector<Source> sources = bodySources(ext.bodies);
     parallelFor(s.nUp, [&](int j) {
@@ -620,12 +609,11 @@ std::vector<float> surfacePressure(const Project& project, const aero::AeroResul
     const std::vector<Source> sources = bodySources(ext.bodies);
     const double bodyCore = hasWing ? std::max(core, 0.35 * project.main().wing.rootChord) : core;
 
-    // Each strip's surface pressure along its chord, top and bottom, as
-    // (x / chord, Cp) pairs, from its own solved section flow.
+    // The pressure along each strip, top and bottom: how far back, and how much.
     struct StripCp {
         const aero::StripResult* strip = nullptr;
         glm::dvec3 up{0.0, 0.0, 1.0};
-        std::vector<std::pair<double, double>> upper, lower;  // by rising x / chord
+        std::vector<std::pair<double, double>> upper, lower;  // from front to back
     };
     std::vector<StripCp> tables(result.strips.size());
     parallelFor(static_cast<int>(result.strips.size()), [&](int si) {
@@ -648,7 +636,7 @@ std::vector<float> surfacePressure(const Project& project, const aero::AeroResul
         for (std::size_t i = 1; i + 1 < nodes.size(); ++i) {
             const glm::dvec2 t = nodes[i + 1] - nodes[i - 1];
             if (glm::length(t) < 1e-12) continue;
-            const glm::dvec2 out = glm::normalize(glm::dvec2(t.y, -t.x));  // outward (Selig order)
+            const glm::dvec2 out = glm::normalize(glm::dvec2(t.y, -t.x));  // pointing outwards
             const glm::dvec2 v = af->velocity(st.flow, nodes[i] + 0.004 * out);
             const double c = std::clamp(st.sweepLift * (1.0 - glm::dot(v, v)), -6.0, 1.0);
             (i <= le ? s.upper : s.lower).emplace_back(nodes[i].x, c);
@@ -671,10 +659,10 @@ std::vector<float> surfacePressure(const Project& project, const aero::AeroResul
         return lo.second + f * (hi.second - lo.second);
     };
 
-    // Work in chunks of triangles, spread over the cores.
+    // Share the triangles between the computer's cores.
     struct Chunk {
         std::size_t part;
-        std::uint32_t from, to;  // index range
+        std::uint32_t from, to;  // which triangles
     };
     std::vector<Chunk> chunks;
     for (std::size_t pi = 0; pi < project.parts.size() && pi < partTriangles.size(); ++pi) {
@@ -711,7 +699,7 @@ std::vector<float> surfacePressure(const Project& project, const aero::AeroResul
                     return lookup(glm::dot(n, s.up) >= 0.0 ? s.upper : s.lower, std::clamp(x, 0.0, 1.0));
                 };
                 value = read(*best);
-                // Blend towards the next strip on that side, so the strips don't show as bands.
+                // Blend with the next strip, so the strips can't be seen in the colours.
                 const StripCp* next = nullptr;
                 double nextD = 1e30, share = 0.0;
                 glm::dvec3 off = c - best->strip->centre;
@@ -727,9 +715,8 @@ std::vector<float> surfacePressure(const Project& project, const aero::AeroResul
                 }
                 if (next) value += std::clamp(share, 0.0, 1.0) * (read(*next) - value);
             } else {
-                // Bodies: the air just outside the skin. The wing's swirl is smoothed
-                // over a bigger core here, so the body doesn't show a hard-edged
-                // patch where it passes close to the wing's root.
+                // Bodies: from the speed of the air just outside the skin. The wing's swirl is
+                // smoothed more here, so there is no hard edge where the wing meets the body.
                 const glm::dvec3 p = c + 0.01 * size * n;
                 const glm::dvec3 v = airVelocity(vortices, alphaDeg, p, bodyCore) + std::cos(a) * sourceVelocity(sources, p);
                 value = 1.0 - glm::dot(v, v);

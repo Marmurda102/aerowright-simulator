@@ -1,7 +1,6 @@
-// Fills memory with junk as soon as it is freed (test program only). Code that
-// keeps using something after it is gone, such as a reference into a list that
-// has since grown, usually still finds the old numbers there and looks fine.
-// With this it goes wrong every time, so the tests catch it.
+// Fills memory with junk as soon as the program lets go of it (only in the tests). Code that
+// wrongly keeps using it usually still finds the old numbers there and seems fine. With this it
+// goes wrong every time, so the tests catch it.
 
 #ifdef _WIN32
 
@@ -10,8 +9,7 @@
 #include <malloc.h>
 #include <new>
 
-// Called through a volatile pointer: otherwise the compiler sees a write to
-// memory that is about to be freed and leaves it out.
+// Called in this roundabout way, because the compiler would otherwise leave it out.
 static void* (*volatile fill)(void*, int, std::size_t) = std::memset;
 
 void* operator new(std::size_t size) {

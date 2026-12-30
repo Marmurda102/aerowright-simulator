@@ -3,6 +3,9 @@
 // The program's icon. GLFW looks for this name and puts it on the window and the taskbar too.
 GLFW_ICON ICON "@CMAKE_CURRENT_SOURCE_DIR@/resources/Aerowright.ico"
 
+// The lettering of the name on the home screen (tools/make-wordmark.py).
+TITLE_FONT RCDATA "@CMAKE_CURRENT_SOURCE_DIR@/resources/AerowrightTitle.ttf"
+
 // Shown in the .exe's Properties > Details.
 
 VS_VERSION_INFO VERSIONINFO

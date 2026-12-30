@@ -1,7 +1,6 @@
 #pragma once
-// The home menu (what the app opens on): a flying wing in a sky with clouds,
-// with Start, Open, Tutorial, Help and Settings. And the guided tutorial
-// drawn over the workspace.
+// The home screen: a flying wing in the sky, with Start, Open, Tutorial, Help and Settings. Also
+// the tutorial that is drawn over the app.
 
 namespace aw {
 struct AppContext;

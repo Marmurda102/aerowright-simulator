@@ -13,8 +13,7 @@
 namespace aw::lbm {
 
 ShapeTunnelRun buildShapeTunnel(const Mesh& mesh, const ShapeTunnelSetup& setup) {
-    // Tilt to the angle of attack: rotating about +y by +alpha lowers the
-    // trailing edge (+x side), i.e. nose up.
+    // Tilt it nose up.
     const double a = setup.angleOfAttack * std::numbers::pi / 180.0;
     const double ca = std::cos(a), sa = std::sin(a);
     std::vector<glm::dvec3> world(mesh.positions.size());
@@ -29,12 +28,12 @@ ShapeTunnelRun buildShapeTunnel(const Mesh& mesh, const ShapeTunnelSetup& setup)
     const double chord = std::max(size.x, 1e-6);
     const double span = std::max(size.y, 1e-6);
     const double length = std::max(chord, span);
-    // Room around the shape: upstream, downstream (the wake), past the tips, above and below.
+    // Room around the shape: in front, behind (for the wake), past the tips, above and below.
     const double up = std::max(1.5 * chord, 0.3 * length);
     const double down = std::max(3.0 * chord, 0.6 * length);
     const double side = std::max(1.0 * chord, 0.25 * span);
     const double vert = std::max(1.5 * chord, 0.25 * length);
-    // Half model: the mirror sits at y = 0 (the shape must reach across it).
+    // With half a plane, the mirror stands in the middle of it.
     const bool half = setup.halfModel && lo.y < 0.0 && hi.y > 0.0;
     glm::dvec3 boxLo = lo - glm::dvec3(up, side, vert);
     const glm::dvec3 boxHi = hi + glm::dvec3(down, side, vert);
@@ -47,7 +46,7 @@ ShapeTunnelRun buildShapeTunnel(const Mesh& mesh, const ShapeTunnelSetup& setup)
     c.ny = std::max(8, static_cast<int>(std::ceil(box.y / dx)));
     c.nz = std::max(8, static_cast<int>(std::ceil(box.z / dx)));
     c.edgeX = EdgeX::InletOutlet;
-    c.edgeY = half ? Edge::Mirror : Edge::Periodic;  // far side of a half model is a slip wall too
+    c.edgeY = half ? Edge::Mirror : Edge::Periodic;  // the far side is a mirror too
     c.edgeZ = Edge::Periodic;
     const double u = setup.latticeSpeed;
     const double dt = u * dx / setup.airspeed;
@@ -55,7 +54,7 @@ ShapeTunnelRun buildShapeTunnel(const Mesh& mesh, const ShapeTunnelSetup& setup)
     c.tau = std::max(0.5 + 3.0 * nuLu, setup.minTau);
     c.smagorinsky = setup.smagorinsky;
     c.magic = setup.magic;
-    // Sponge over the last part of the wake region, ending at tau 1 (thick, calm air).
+    // The calm zone at the end of the tunnel, where the air is thick.
     const double behind = (boxHi.x - hi.x) / dx;
     c.spongeCells = std::max(0, static_cast<int>(setup.spongeFraction * behind));
     c.spongeTau = 1.0;
@@ -67,7 +66,7 @@ ShapeTunnelRun buildShapeTunnel(const Mesh& mesh, const ShapeTunnelSetup& setup)
     ShapeTunnelRun run{LbmDomain(c)};
     run.dx = dx;
     run.dt = dt;
-    run.origin = boxLo + glm::dvec3(0.5 * dx);  // cell centres
+    run.origin = boxLo + glm::dvec3(0.5 * dx);  // the middle of the first cell
     run.latticeSpeed = u;
     run.airspeed = setup.airspeed;
     run.density = setup.density;

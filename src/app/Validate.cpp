@@ -32,7 +32,7 @@ namespace {
 using namespace lbm;
 using Clock = std::chrono::steady_clock;
 
-// Writes to the report file and to stdout as it goes.
+// Writes to the report and to the screen.
 class Report {
 public:
     explicit Report(const std::filesystem::path& file) : out_(file) {}
@@ -49,7 +49,7 @@ public:
         line(std::string("| ") + (pass ? "PASS" : "**FAIL**") + " | " + what + " | " + detail + " |");
     }
     void info(const std::string& what, const std::string& detail) { line("| info | " + what + " | " + detail + " |"); }
-    // Progress goes to stdout only, so the report's table stays whole.
+    // Progress only goes to the screen, to keep the report tidy.
     static void progress(const std::string& text) {
         std::fputs((text + "\n").c_str(), stdout);
         std::fflush(stdout);
@@ -98,7 +98,7 @@ LbmDomain compareDuct3d() {
     c.edgeZ = Edge::Wall;
     c.tau = 0.56;
     c.smagorinsky = 0.15;
-    c.spongeCells = 10;  // outlet and inlet sponges on too, so they are checked GPU against CPU
+    c.spongeCells = 10;  // with calm zones at both ends, so they are checked too
     c.spongeTau = 0.9;
     c.inletSpongeCells = 6;
     c.absorb = 0.1;
@@ -116,7 +116,7 @@ LbmDomain compareDuct3d() {
     return d;
 }
 
-// Half tunnel with mirror edges in y, a cylinder cut by the mirror.
+// Half a tunnel with mirrors, and a cylinder cut in half by one.
 LbmDomain compareMirror(bool regularize = false) {
     LbmConfig c;
     c.regularize = regularize;
@@ -212,7 +212,7 @@ void measureSpeed(Report& r, const std::filesystem::path& shaderDir, double smag
         r.check(false, label, error);
         return;
     }
-    // Warm up for about a second so the GPU clock is up, then time three runs.
+    // Run for a second first, so the graphics card is up to speed. Then time three runs.
     gpu->step(100);
     gpu->finish();
     constexpr int kSteps = 200;
@@ -309,20 +309,19 @@ bool reportShedding(Report& r, const CylinderSetup& setup, const CylinderResult&
 
 }  // namespace
 
-// Sphere made of triangles in a uniform stream at Re 100 (steady, axisymmetric).
-// Reference: the standard sphere drag curve, Schiller & Naumann (1933),
-// Cd = 24/Re (1 + 0.15 Re^0.687) = 1.092 at Re 100, good to about 5%.
-// Sides wrap around (a square array of spheres 10 diameters apart: 0.8% blockage).
+// A ball in an even wind at Reynolds number 100, compared with the published drag of a ball:
+// 1.092, right to about 5% (Schiller and Naumann, 1933).
+// The sides are joined, so it is really a row of balls 10 widths apart.
 bool runSphere(Report& r, const std::filesystem::path& shaderDir, double latticeSpeed) {
     const int D = 16;
     const double Re = 100.0, u = latticeSpeed;
     LbmConfig c;
     c.nx = 12 * D + 1;
-    c.ny = c.nz = 10 * D;  // spheres 10 diameters apart through the wrap-around sides: 0.8% blockage
+    c.ny = c.nz = 10 * D;  // 10 widths apart; they block 0.8% of the air
     c.edgeX = EdgeX::InletOutlet;
     c.edgeY = c.edgeZ = Edge::Periodic;
     c.tau = 0.5 + 3.0 * u * D / Re;
-    c.spongeCells = (c.nx - static_cast<int>(3.5 * D)) / 3;  // soaks up the start-up sound waves and calms the wake
+    c.spongeCells = (c.nx - static_cast<int>(3.5 * D)) / 3;  // soaks up sound waves and calms the wake
     c.spongeTau = 1.0;
     c.inletSpongeCells = D;
     LbmDomain d(c);
@@ -358,9 +357,7 @@ bool runSphere(Report& r, const std::filesystem::path& shaderDir, double lattice
         if (!std::isfinite(f.x)) break;
         cds.push_back(coef * f.x);
         if (gpu->steps() % 10000 == 0) Report::progress("  step " + std::to_string(gpu->steps()) + ", Cd = " + fmt("%.5f", cds.back()));
-        // Settled when the average over one trip of air through the tunnel
-        // agrees with the trip before to 0.3% (sound waves keep the
-        // instantaneous value wobbling).
+        // Settled when two trips of the air through the tunnel agree to 0.3%.
         if (gpu->steps() >= minSteps && cds.size() >= 2 * window) {
             const double a = std::accumulate(cds.end() - 2 * window, cds.end() - window, 0.0) / window;
             const double b = std::accumulate(cds.end() - window, cds.end(), 0.0) / window;
@@ -381,16 +378,14 @@ bool runSphere(Report& r, const std::filesystem::path& shaderDir, double lattice
     return pass;
 }
 
-// NACA 0012 at zero angle, Re 1000, in a one-cell-thick (2D) tunnel. A
-// thick-air airfoil case like the ones the tunnel runs for real wings.
-// Reference: CD = 0.119, where a hybrid lattice Boltzmann study and XFOIL
-// agree (arXiv:2006.10487, Table 1).
+// A NACA 0012 at 0 degrees and Reynolds number 1000, in 2D. The published drag is 0.119
+// (arXiv:2006.10487, Table 1). It is thick air, like the air the app uses for wings.
 bool runAirfoil2d(Report& r, const std::filesystem::path& shaderDir) {
-    const int C = 120;  // cells per chord (80 gave +6.0%, 120 gives +2.4%: closing in on 0.119 as the grid gets finer)
+    const int C = 120;  // cells along the chord. 80 gave 6.0% too much drag and 120 gives 2.4%, so finer is closer
     const double Re = 1000.0, u = 0.05, ref = 0.119;
     LbmConfig c;
     c.nx = 13 * C;  // 4 chords ahead, 8 behind
-    c.ny = 10 * C;  // airfoils 10 chords apart through the wrap-around sides (20 apart gave the same CD)
+    c.ny = 10 * C;  // 10 chords to the next airfoil; 20 gave the same drag
     c.nz = 1;
     c.edgeX = EdgeX::InletOutlet;
     c.edgeY = c.edgeZ = Edge::Periodic;
@@ -405,7 +400,7 @@ bool runAirfoil2d(Report& r, const std::filesystem::path& shaderDir) {
     d.setInletProfile([u](double, double) { return glm::dvec3(u, 0.0, 0.0); });
     d.setInitialVelocity([u](double, double, double) { return glm::dvec3(u, 0.0, 0.0); });
 
-    // Outline extruded through the slab (end caps well outside it).
+    // The airfoil's outline, pulled through the tunnel.
     std::vector<glm::dvec2> outline = naca4Outline(Naca4Params{0.0, 0.0, 0.12, true}, 201);
     if (outline.size() > 1 && glm::length(outline.front() - outline.back()) < 1e-12) outline.pop_back();
     const glm::dvec2 at(4.0 * C, 0.5 * c.ny - 0.5);
@@ -414,7 +409,7 @@ bool runAirfoil2d(Report& r, const std::filesystem::path& shaderDir) {
     const auto n = static_cast<std::uint32_t>(outline.size());
     for (const double z : {-3.0, 4.0})
         for (const auto& p : outline) v.emplace_back(at.x + C * p.x, at.y + C * p.y, z);
-    v.emplace_back(at.x + 0.3 * C, at.y, -3.0);  // cap centres (the section is convex)
+    v.emplace_back(at.x + 0.3 * C, at.y, -3.0);  // the middle of each end
     v.emplace_back(at.x + 0.3 * C, at.y, 4.0);
     for (std::uint32_t k = 0; k < n; ++k) {
         const std::uint32_t k1 = (k + 1) % n;
@@ -463,7 +458,7 @@ bool runAirfoil2d(Report& r, const std::filesystem::path& shaderDir) {
     return pass;
 }
 
-// Where the air moves fastest, for finding out where a run breaks down.
+// Where the air moves fastest, to find out where a run breaks down.
 std::string fastestCell(LbmGpu& gpu, const lbm::LbmDomain& d, const ShapeTunnelRun& run) {
     static constexpr int cx[19] = {0, 1, -1, 0, 0, 0, 0, 1, -1, 1, -1, 0, 0, 1, -1, 1, -1, 0, 0};
     static constexpr int cy[19] = {0, 0, 0, 1, -1, 0, 0, 1, -1, 0, 0, 1, -1, -1, 1, 0, 0, 1, -1};
@@ -489,10 +484,8 @@ std::string fastestCell(LbmGpu& gpu, const lbm::LbmDomain& d, const ShapeTunnelR
            fmt("%.1f", run.shapeHi.y) + ", " + fmt("%.1f", run.shapeHi.z) + ")";
 }
 
-// A design's wing in the tunnel for
-// 12 chord lengths of air, with the app's settings. Checks it stays stable;
-// the lift it reports is experimental (not yet validated) and shown next to
-// the rough formula for information only.
+// A design's wing in live air, until the air has moved 12 chords, with the app's settings. This
+// checks that it stays stable. Its lift is only shown for information.
 bool runWing(Report& r, const std::filesystem::path& shaderDir, std::size_t cells, const Project& project, const std::string& name) {
     const ProjectResults res = evaluate(project);
     ShapeTunnelSetup setup;
@@ -558,6 +551,8 @@ bool runWing(Report& r, const std::filesystem::path& shaderDir, std::size_t cell
     return stable;
 }
 
+// Gets the graphics card ready without showing a window, runs the chosen tests, and writes the
+// report.
 int runValidation(const ValidateOptions& options) {
     std::error_code ec;
     std::filesystem::create_directories(options.outDir, ec);
@@ -621,7 +616,7 @@ int runValidation(const ValidateOptions& options) {
 
     if (gpuChecks) {
         compareSolvers(r, "cylinder in a 2D tunnel", compareCylinderTunnel(), shaderDir);
-        compareSolvers(r, "3D duct with cylinder, turbulence model and outlet sponge on", compareDuct3d(), shaderDir);  // (sponges on)
+        compareSolvers(r, "3D duct with cylinder, turbulence model and outlet sponge on", compareDuct3d(), shaderDir);  // with the calm zone on
         compareSolvers(r, "periodic box with body force", comparePeriodicForced(), shaderDir);
         compareSolvers(r, "half tunnel with mirror edges (half model)", compareMirror(), shaderDir);
         compareSolvers(r, "half tunnel, regularized collision", compareMirror(true), shaderDir);
@@ -630,7 +625,7 @@ int runValidation(const ValidateOptions& options) {
         measureSpeed(r, shaderDir, 0.1);
     }
 
-    // Cylinder benchmarks. Pass marks apply on the finest grid; coarser grids are shown for the grid check.
+    // The cylinder tests. Only the finest grid has to pass. The others show that finer is better.
     std::vector<CylinderResult> shedding;  // 2D-2, one per grid
     for (std::size_t g = 0; g < grids2d.size(); ++g) {
         const bool finest = g + 1 == grids2d.size();
@@ -643,7 +638,7 @@ int runValidation(const ValidateOptions& options) {
         }
     }
     if (!shedding.empty() && grids2d.size() > 1) {
-        // Turbulence model on, coarsest grid: a laminar flow should barely notice it.
+        // With turbulence on, a smooth flow should hardly change.
         const CylinderSetup les{CylinderCase::Dfg2D2, grids2d[0], options.latticeSpeed, 0.1};
         if (auto res = runCase(r, les, shaderDir, options.outDir)) {
             const CylinderResult& base = shedding.front();
@@ -674,7 +669,7 @@ int runValidation(const ValidateOptions& options) {
         const CylinderSetup s3{CylinderCase::Dfg3D1Z, 20, options.latticeSpeed, 0.0};
         if (auto res = runCase(r, s3, shaderDir, options.outDir)) reportSteady(r, s3, *res, true);
     }
-    // tau must stay well above 1/2 in 3D: 0.05 gives tau 0.524 at 16 cells per diameter (0.02 drifted and went unstable).
+    // The wind on the grid must not be too slow here: 0.02 went unstable in 3D, 0.05 works.
     if (sphere) runSphere(r, shaderDir, 0.05);
     if (airfoil) runAirfoil2d(r, shaderDir);
     if (wing) runWing(r, shaderDir, 4'000'000, Project{}, "Default wing");  // same settings as the app's wing test

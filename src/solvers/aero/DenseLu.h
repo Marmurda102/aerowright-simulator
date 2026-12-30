@@ -1,6 +1,5 @@
 #pragma once
-// Dense LU factorisation with partial pivoting, for the panel and vortex
-// lattice methods (a few hundred unknowns).
+// Solves many equations at once, such as "no air goes through any panel". (LU factorisation)
 
 #include <cmath>
 #include <cstddef>
@@ -11,7 +10,7 @@ namespace aw::aero {
 
 class DenseLu {
 public:
-    // a is n x n, row-major. Returns false if the matrix is singular.
+    // a is a table of n x n numbers, row by row. False if there is no single answer.
     bool factor(std::vector<double> a, int n) {
         n_ = n;
         lu_ = std::move(a);
@@ -43,7 +42,7 @@ public:
         return ok_ = true;
     }
 
-    // Solves in place: b in, x out.
+    // b goes in, and the answer comes out in its place.
     void solve(std::vector<double>& b) const {
         const int n = n_;
         for (int k = 0; k < n; ++k) {

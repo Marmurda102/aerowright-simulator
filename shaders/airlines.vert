@@ -1,7 +1,7 @@
 #version 460 core
-// The 3D tunnel view's air lines: each piece of a line is a thin strip facing
-// the viewer, the same width in pixels however far away it is.
-layout(location = 0) in vec4 aFrom;  // place, and the time the air gets there
+// Draws the air lines in the 3D tunnel. Each piece of a line is a thin strip that faces the
+// viewer, equally wide on screen near and far.
+layout(location = 0) in vec4 aFrom;  // where it starts, and when the air gets there
 layout(location = 1) in vec4 aTo;
 layout(location = 2) in vec2 aTint;  // the colour at each end, from -1 to 1
 
@@ -11,7 +11,7 @@ uniform float uReach;    // half the strip's width [px]
 uniform float uDistance; // from the viewer to the design
 
 noperspective out vec2 vAt;  // along and across the piece [px]
-flat out vec2 vTime;         // time at its start, and per pixel along it
+flat out vec2 vTime;         // when the air reaches its start, and how long it takes per pixel
 noperspective out float vTint;
 flat out float vNearness;    // 1 at the design's distance, less further away
 

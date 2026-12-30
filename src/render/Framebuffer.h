@@ -1,6 +1,5 @@
 #pragma once
-// Offscreen render target for the 3D viewport: draws with 4x multisampling,
-// then resolves into a plain texture that ImGui shows as an image.
+// Draws the 3D view into a picture with smooth edges, which the app then shows in its panel.
 
 #include <glad/gl.h>
 
@@ -13,10 +12,10 @@ public:
     Framebuffer(const Framebuffer&) = delete;
     Framebuffer& operator=(const Framebuffer&) = delete;
 
-    // Recreates the buffers if the size changed. samples = 1 disables MSAA.
+    // Makes it again if the size changed. samples = 1 means no smoothing.
     void resize(int width, int height, int samples = 4);
-    void bind() const;      // draw into the multisampled buffer
-    void resolve() const;   // copy into the texture
+    void bind() const;      // draw into it
+    void resolve() const;   // smooth it and copy it into the picture
     static void unbind();
 
     [[nodiscard]] GLuint texture() const { return resolveTexture_; }

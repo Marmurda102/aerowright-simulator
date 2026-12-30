@@ -1,7 +1,6 @@
 #pragma once
 
-// An engine: a propeller (a piston or turboprop engine turning a propeller)
-// or a jet. Drawn as a plain nacelle (with propeller blades for a propeller).
+// An engine: a propeller or a jet. Drawn as a plain pod, with blades on a propeller.
 
 #include <glm/vec3.hpp>
 
@@ -14,17 +13,17 @@ enum class EngineType { Propeller, Jet };
 
 struct EngineParams {
     EngineType type = EngineType::Propeller;
-    double power = 100000.0;   // propeller: shaft power at sea level [W]
+    double power = 100000.0;   // propeller: power at sea level [W]
     double propDiameter = 1.8; // propeller diameter [m]
-    double thrust = 20000.0;   // jet: thrust standing still at sea level [N]
-    double length = 1.2;       // nacelle, front to back [m]
-    double diameter = 0.6;     // nacelle [m]
+    double thrust = 20000.0;   // jet: thrust when standing still at sea level [N]
+    double length = 1.2;       // the pod, front to back [m]
+    double diameter = 0.6;     // the pod [m]
 };
 
-// The nacelle as a body shape (for drawing and for its drag).
+// The pod as a body shape, for drawing it and for its drag.
 BodyParams nacelleShape(const EngineParams& engine);
 
-// position = the front of the nacelle (the propeller's hub), on its centre line.
+// position is the middle of the front.
 Mesh buildEngineMesh(const EngineParams& engine, const glm::dvec3& position);
 
 void clampEngine(EngineParams& engine);

@@ -13,6 +13,9 @@ add_executable(aerowright_tests
     test_settings.cpp
     test_lbm.cpp
     test_aero.cpp
+    test_balance.cpp
+    test_envelope.cpp
+    test_structure.cpp
     test_summary.cpp
     test_threads.cpp
     poison_freed_memory.cpp

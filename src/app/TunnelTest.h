@@ -1,7 +1,7 @@
 #pragma once
-// The wind tunnel's timed test: sweeps one setting (angle, airspeed or
-// altitude) from one value to another over a chosen time, recording the
-// lift and drag about 20 times a second, then exports the data.
+// The wind tunnel's test: changes one setting (pitch, airspeed or altitude) from one value to
+// another, and records the lift and drag about 20 times a second. It can also save the results to
+// a file.
 
 #include <atomic>
 #include <functional>
@@ -21,7 +21,7 @@ const char* sweepUnit(SweepWhat what);
 struct TestSample {
     double time = 0.0;                         // [s] since the test started
     double angle = 0.0, airspeed = 0.0, altitude = 0.0;  // [deg], [m/s], [m]
-    double density = 0.0, reynolds = 0.0;      // [kg/m^3], main wing mean chord
+    double density = 0.0, reynolds = 0.0;      // [kg/m^3], and the Reynolds number for the average chord
     double lift = 0.0, drag = 0.0, inducedDrag = 0.0, profileDrag = 0.0;  // [N]
     double bodyDrag = 0.0;                     // the bodies' and engine casings' share [N]
     double moment = 0.0;                       // [N m]
@@ -32,21 +32,19 @@ struct TestSample {
 
 class TunnelTest {
 public:
-    // Starts a sweep. base: the flow at the project's conditions.
-    // points: how many samples to take from one end to the other (0: 20 a second).
+    // Starts a test. base: the wind to start from. points: how many values to take (0 = 20 a
+    // second).
     void start(const Project& project, const aero::FlowConditions& base, double meanChord, int points = 0);
     void stop();
-    // Shows every sample due by `elapsed` seconds since start. The samples
-    // are worked out ahead on a worker thread (started on the first call,
-    // with its own copy of the model), so the screen never waits for them.
-    // Returns true if any was added.
+    // Shows every value due by now. They are worked out ahead in the background, so the screen
+    // never waits.
+    // True if there were new ones.
     bool advance(const AeroModel& model, double elapsed);
-    // Records everything at once (for automated screenshots).
+    // Does the whole test at once, for pictures.
     void runAll(const AeroModel& model);
-    // The graphs beside the tunnel: records the sweep started here on a few
-    // threads in four passes, each twice as fine as the last, and hands over
-    // the points so far after each one. Once `stop` is set it ends after the
-    // pass it's on. Returns true if it recorded every point.
+    // For the graphs beside the tunnel. Works out the curve in four rounds, each twice as fine,
+    // and hands over what it has after each. Once `stop` is set, it ends after the round it is on.
+    // True if it got through every point.
     bool runCurve(const AeroModel& model, const std::atomic<bool>& stop, const std::function<void(const TunnelTest&)>& publish) const;
 
     [[nodiscard]] bool running() const { return running_; }
@@ -54,7 +52,7 @@ public:
     [[nodiscard]] SweepWhat what() const { return what_; }
     [[nodiscard]] const std::vector<TestSample>& samples() const { return samples_; }
     [[nodiscard]] bool empty() const { return samples_.empty(); }
-    // The conditions of the last sample (the picture follows the test while it runs).
+    // The wind at the last value, so the picture can follow the test.
     [[nodiscard]] const aero::FlowConditions& currentFlow() const { return current_; }
     [[nodiscard]] const aero::AeroResult& currentResult() const { return last_; }
     // Value of the swept setting at time t.
@@ -68,7 +66,7 @@ public:
 private:
     struct Worker;
     TestSample sampleAt(const AeroModel& model, double t);
-    // One sample, without changing the test (safe on another thread).
+    // One value, without changing the test.
     [[nodiscard]] TestSample compute(const AeroModel& model, double t, aero::FlowConditions& flow, aero::AeroResult& result) const;
     std::shared_ptr<Worker> worker_;
     SweepWhat what_ = SweepWhat::Angle;

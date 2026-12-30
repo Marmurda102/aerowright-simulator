@@ -1,11 +1,10 @@
 #pragma once
-// Where Aerowright reads and writes files: all of it in the app's own folder.
-// - Next to the .exe: shaders that ship in the zip (read only).
-// - saves\ next to the .exe: everything the user makes, in Designs, Wings,
-//   Exports, Screenshots, Settings and Backups. It is not in the zip, so
-//   unzipping a new version over an old one never touches it.
-// Where the app's folder can't be written to (Program Files, a locked USB
-// stick), the same folders go in Documents\Aerowright instead.
+// Where the app keeps its files: all in its own folder.
+// - Next to the .exe: the shaders. They come with the zip.
+// - saves\ next to the .exe: everything the user makes. It isn't in the zip, so a new version
+//   never touches it.
+// If that folder can't be written to, such as in Program Files, Documents\Aerowright is used
+// instead.
 
 #include <filesystem>
 #include <string>
@@ -21,10 +20,10 @@ std::filesystem::path wingsDir();        // saves\Wings, created if missing
 std::filesystem::path exportsDir();      // saves\Exports, created if missing
 std::filesystem::path screenshotsDir();  // saves\Screenshots, created if missing
 
-// appDir\saves if files can be written there, else `fallback`. Creates the one it picks.
+// appDir\saves if it can be written to, otherwise `fallback`. Makes the folder too.
 std::filesystem::path chooseSavesDir(const std::filesystem::path& appDir, const std::filesystem::path& fallback);
 
-// UTF-8 text for a path (for ImGui and log messages).
+// A path as text, for the screen and messages.
 std::string toUtf8(const std::filesystem::path& path);
 
 }  // namespace aw::paths

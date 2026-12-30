@@ -1,5 +1,5 @@
-// App: settings, project files (New / Open / Save / Save As / Recent / drag and
-// drop), the "Save changes?" prompt, autosave and crash recovery.
+// The part of the app that handles files: settings, New, Open, Save, recent files, autosave, and
+// getting work back after a crash.
 
 #include "app/App.h"
 
@@ -32,7 +32,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-App* g_app = nullptr;  // for the GLFW drop callback
+App* g_app = nullptr;  // for files dropped on the window
 
 fs::path settingsFile() { return paths::settingsDir() / "settings.json"; }
 
@@ -66,7 +66,7 @@ fs::path openStartFolder(const fs::path& current) {
 // ---------------------------------------------------------------------------
 
 void App::loadAppSettings() {
-    if (automated()) return;  // automated runs never read or write the user's settings
+    if (automated()) return;  // pictures and checks never touch the user's settings
     ctx_.settings = loadSettings(settingsFile());
     ctx_.theme = ctx_.settings.lightTheme ? ThemeKind::Light : ThemeKind::Dark;
     ctx_.panels = ctx_.settings.panels;
@@ -101,6 +101,7 @@ void App::processFileRequests() {
         }
     }
 
+    // Something was picked in the File menu. If it would lose unsaved work, ask first.
     if (ctx_.fileRequest != FileAction::None) {
         const FileAction action = ctx_.fileRequest;
         const fs::path path = ctx_.fileRequestPath;
@@ -117,6 +118,7 @@ void App::processFileRequests() {
         }
     }
 
+    // Export the test: ask where to save it, then write the file.
     if (ctx_.exportRequest != 0) {
         const bool json = ctx_.exportRequest == 2;
         ctx_.exportRequest = 0;
@@ -188,7 +190,7 @@ void App::newProject() {
         ctx_.project = makeDesign(ctx_.newPreset);
     }
     ctx_.resetHistory();
-    ctx_.tunnel.reset();  // the tunnel belongs to the project it was started for
+    ctx_.tunnel.reset();  // it was started for the old design
     ctx_.projectPath.clear();
     ctx_.projectDirty = false;
     ctx_.autosaveDirty = false;
@@ -316,9 +318,8 @@ void App::deleteAutosave() {
 void App::checkForRecovery() {
     if (automated()) return;
 #ifdef _WIN32
-    // Only the first Aerowright window looks for leftovers; a second window
-    // must not take the first one's autosave for a crash. Each window has its
-    // own autosave file.
+    // Only the first window looks for leftovers. A second one must not think the first one's
+    // autosave is from a crash.
     instanceMutex_ = CreateMutexW(nullptr, FALSE, L"Local\\Aerowright.Instance");
     const bool firstInstance = GetLastError() != ERROR_ALREADY_EXISTS;
     const std::string name = firstInstance ? "autosave" : "autosave-" + std::to_string(GetCurrentProcessId());
@@ -353,13 +354,13 @@ void App::resolveRecovery() {
         std::string error;
         if (!loadProjectFile(recoveryFile_, restored, error)) {
             ctx_.showMessage("Could not restore", "The autosaved copy is damaged and can't be opened.\n\n" + error);
-            return;  // leave the file for a later look
+            return;  // keep the file, to look at it another time
         }
         ctx_.project = std::move(restored);
         ctx_.resetHistory();
         ctx_.tunnel.reset();
-        // The backup only says where the design was; the first save asks, so a copied or
-        // tampered saves folder can never overwrite a file unasked.
+        // The backup only says where the design was. The first save asks, so it can never replace
+        // a file by itself.
         ctx_.projectPath.clear();
         ctx_.projectChanged = true;
         ctx_.fitCameraRequested = true;
@@ -367,7 +368,7 @@ void App::resolveRecovery() {
         ctx_.closeHome();
         ctx_.projectDirty = true;  // restored work isn't in a saved file yet
         ctx_.autosaveDirty = true;
-        writeAutosave();  // this run's own copy is made before the old one goes
+        writeAutosave();  // make a new copy before the old one goes
         if (!ctx_.autosaveDirty) autosave::removeAll(dir, autosaveFile_);
         logInfo("Restored autosaved work. Save it with File > Save.");
     } else {

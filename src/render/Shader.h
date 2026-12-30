@@ -1,6 +1,6 @@
 #pragma once
-// A GLSL program built from a vertex and a fragment shader file, or from one
-// compute shader file.
+// A shader: a small program that runs on the graphics card and draws or calculates. Read from the
+// files in the shaders folder.
 
 #include <filesystem>
 #include <initializer_list>
@@ -22,7 +22,7 @@ public:
     Shader(const Shader&) = delete;
     Shader& operator=(const Shader&) = delete;
 
-    // Compiles and links; errors go to the Console. Returns false on failure.
+    // Gets it ready to run. False if it has mistakes, which go to the Console.
     bool load(const std::filesystem::path& vertexFile, const std::filesystem::path& fragmentFile);
     bool loadCompute(const std::filesystem::path& computeFile);
     [[nodiscard]] bool valid() const { return program_ != 0; }

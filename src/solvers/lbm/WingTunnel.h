@@ -1,15 +1,11 @@
 #pragma once
-// Puts any closed mesh (the user's wing, later whole airframes) into a
-// particle wind tunnel: sizes the tunnel around it, tilts it to the angle
-// of attack, picks the cell size from a cell budget, and works out the
-// lattice scaling so forces come back in newtons.
+// Builds a live air tunnel around any shape: how big it is, how small its cells are, and how to
+// turn the grid's forces into newtons.
 //
-// The air is made thicker than real (minTau) to stay stable at laptop grid
-// sizes, so the tunnel runs at a Reynolds number near 1,000 instead of the
-// real wing's (often 100,000+). Its forces are right for that thick air
-// (checked: NACA 0012 at Re 1000, --validate lbm-airfoil) but a real wing at
-// real speed makes more lift and less drag; real-speed numbers come from the
-// wing engine.
+// The air in it is thicker than real air, because a normal computer can't handle cells small
+// enough for the real thing. It behaves like a very small, slow wing (Reynolds number about 1,000,
+// a real one has 100,000 or more). The forces are right for that air, but not for a real plane, so
+// the lift and drag the app shows come from Vlm.h instead.
 
 #include <algorithm>
 #include <cstddef>
@@ -21,59 +17,58 @@
 namespace aw::lbm {
 
 struct ShapeTunnelSetup {
-    double angleOfAttack = 0.0;    // [deg], nose up, about the y axis through `pivot`
+    double angleOfAttack = 0.0;    // nose up [deg], about `pivot`
     glm::dvec3 pivot{0.0};         // [m]
     double airspeed = 20.0;        // [m/s]
     double density = 1.225;        // [kg/m^3]
-    double kinematicViscosity = 1.46e-5;  // [m^2/s]
+    double kinematicViscosity = 1.46e-5;  // how sticky the air is [m^2/s]
     std::size_t cellBudget = 4'000'000;
-    double latticeSpeed = 0.05;    // inflow speed in lattice units (sets the time step)
-    double smagorinsky = 0.0;      // turbulence model off: at Re ~1,000 the flow is laminar, and the model (no wall damping) thickened the wing's boundary layer
-    double minTau = 0.505;         // floor for stability: about Re 1,000 at normal detail (0.502 and below blew up or swung)
-    double magic = 0.25;           // TRT magic number: 1/4 is the most stable choice
-    double rampChords = 2.0;       // start from still air and bring the wind up over this many chord lengths
-    double spongeFraction = 0.3;   // share of the space behind the shape that is sponge (calms the wake before the outlet)
-    double absorb = 0.02;          // absorbing layer in the sponges: stops the tunnel ringing (forces swung every chord without it; 0.1 was too strong)
-    bool regularize = true;        // without it the tapered wing broke down at 6 deg (see LbmConfig::regularize)
-    double referenceArea = 0.0;    // [m^2] for CL / CD (wing planform area)
-    bool halfModel = true;         // shape is mirror-symmetric about y = 0: simulate the +y half against a mirror (twice the cells on it)
+    double latticeSpeed = 0.05;    // speed of the wind on the grid
+    double smagorinsky = 0.0;      // turbulence off: there is none in air this thick, and it made the slow layer on the wing too thick
+    double minTau = 0.505;         // the thinnest air that stays stable. 0.502 and below broke down
+    double magic = 0.25;           // 1/4 is the most stable
+    double rampChords = 2.0;       // bring the wind up slowly, while the air moves this many chords
+    double spongeFraction = 0.3;   // how much of the space behind is calm zone
+    double absorb = 0.02;          // stops the tunnel ringing like a bell. The forces kept swinging without it, and 0.1 was too strong
+    bool regularize = true;        // without it the tapered wing broke down at 6 degrees (see LbmConfig::regularize)
+    double referenceArea = 0.0;    // area of the wing [m^2]
+    bool halfModel = true;         // both halves are the same: run one half against a mirror, with twice the cells on it
 };
 
 struct ShapeTunnelRun {
     LbmDomain domain;
     double dx = 0.0;               // cell size [m]
     double dt = 0.0;               // time step [s]
-    glm::dvec3 origin{0.0};        // world position [m] of cell (0, 0, 0), after the tilt
+    glm::dvec3 origin{0.0};        // where the first cell is, after the tilt [m]
     double latticeSpeed = 0.0;
     double airspeed = 0.0;
     double density = 0.0;
-    std::vector<glm::dvec3> latticeVertices{};  // the shape's mesh in lattice coordinates (for drawing its outline)
+    std::vector<glm::dvec3> latticeVertices{};  // the shape on the grid, for drawing its outline
     std::vector<std::uint32_t> indices{};
-    bool halfModel = false;  // only y >= 0 is simulated, with a mirror at y = 0
+    bool halfModel = false;  // only the right half is simulated
     double referenceArea = 0.0;
     double tau = 0.0;
-    double tunnelReynoldsPerMetre = 0.0;  // U / nu actually simulated (lower than real if minTau kicked in)
+    double tunnelReynoldsPerMetre = 0.0;  // how the speed and stickiness in the tunnel compare, per metre
     double realReynoldsPerMetre = 0.0;
-    glm::dvec3 shapeLo{0.0}, shapeHi{0.0};  // tilted shape's bounds in cells
+    glm::dvec3 shapeLo{0.0}, shapeHi{0.0};  // the ends of the tilted shape, in cells
     std::size_t triangles = 0;
-    double rampSteps = 0.0;        // steps to bring the wind up to full speed (0 = starts at full speed)
+    double rampSteps = 0.0;        // steps until the wind is at full speed (0 = at once)
 
-    // Inlet speed fraction at a given step.
+    // How far the wind is turned up at this step (0 to 1).
     [[nodiscard]] double inletScale(std::uint64_t step) const {
         if (rampSteps <= 0.0) return 1.0;
         const double x = std::min(1.0, static_cast<double>(step) / rampSteps);
-        return x * x * (3.0 - 2.0 * x);  // smooth start and finish
+        return x * x * (3.0 - 2.0 * x);  // starts and stops gently
     }
 
-    // Lattice-unit force -> newtons.
-    // Includes the mirrored half when only half the shape is simulated.
+    // Turns a force on the grid into newtons, for both halves.
     [[nodiscard]] double forceScale() const {
         const double s = airspeed / latticeSpeed;
         return (halfModel ? 2.0 : 1.0) * density * dx * dx * s * s;
     }
 };
 
-// Tunnel around `mesh` (metres; +x downstream, +y left, +z up).
+// Builds the tunnel around `mesh` (in metres; x points back, y left, z up).
 ShapeTunnelRun buildShapeTunnel(const Mesh& mesh, const ShapeTunnelSetup& setup);
 
 }  // namespace aw::lbm

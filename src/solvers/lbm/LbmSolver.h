@@ -1,6 +1,6 @@
 #pragma once
-// What every particle wind tunnel solver offers, so the validation runs and
-// the app can drive the CPU and the GPU solver the same way. Lattice units.
+// What every live air solver can do, so the app and the checks can use either the processor or the
+// graphics card in the same way.
 
 #include <cstdint>
 #include <string>
@@ -22,16 +22,15 @@ public:
     virtual void step(int count) = 0;
     [[nodiscard]] virtual std::uint64_t steps() const = 0;
 
-    // Multiplies the inlet profile (to start a tunnel smoothly). Default 1.
+    // Turns the wind up or down (1 = normal), to start a run gently.
     virtual void setInletScale(double scale) = 0;
 
-    // Total force the air put on all solid shapes during the last step,
-    // measured from the momentum the particles hand to the surface.
+    // The force of the air on all solid shapes in the last step.
     [[nodiscard]] virtual glm::dvec3 surfaceForce() = 0;
 
     [[nodiscard]] virtual CellState cell(int x, int y, int z) = 0;
 
-    // All distributions, as f_i - w_i, layout [i * cells + cell].
+    // The air in every cell, saved as its difference from still air.
     virtual void readDistributions(std::vector<float>& out) = 0;
 
     [[nodiscard]] virtual std::string name() const = 0;

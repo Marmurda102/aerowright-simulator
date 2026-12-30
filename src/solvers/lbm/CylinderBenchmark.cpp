@@ -10,9 +10,9 @@
 namespace aw::lbm {
 namespace {
 
-constexpr double kNu = 1e-3;        // kinematic viscosity [m^2/s]
+constexpr double kNu = 1e-3;        // how sticky the air is [m^2/s]
 constexpr double kDiameter = 0.1;   // [m]
-constexpr double kHeight = 0.41;    // channel height (and width in 3D) [m]
+constexpr double kHeight = 0.41;    // height of the channel (and its width in 3D) [m]
 
 std::string fmt(const char* f, double v) {
     char buf[64];
@@ -44,7 +44,7 @@ CylinderRun buildCylinderRun(const CylinderSetup& setup) {
     const int height = static_cast<int>(std::lround(kHeight / dx));  // 4.1 n
 
     LbmConfig c;
-    c.nx = (is3d ? 25 * n : 22 * n) + 1;  // inlet cell at x = 0, outlet cell at the channel end
+    c.nx = (is3d ? 25 * n : 22 * n) + 1;  // one cell for the way in, up to the end of the channel
     c.ny = height;
     c.nz = is3d ? height : 1;
     c.edgeX = EdgeX::InletOutlet;
@@ -62,8 +62,8 @@ CylinderRun buildCylinderRun(const CylinderSetup& setup) {
     run.diameterLu = n;
     run.spanLu = is3d ? height : 1.0;
     run.tau = c.tau;
-    // Cells sit at the centres of the grid squares: cell j covers y in [j dx, (j+1) dx],
-    // so physical y is (j + 0.5) dx. In x the inlet cell sits on x = 0.
+    // A cell's place is its middle, so cell j is at a height of (j + 0.5) dx. The air comes in at
+    // x = 0.
     run.cx = (is3d ? 0.5 : 0.2) / dx;
     run.cy = 0.2 / dx - 0.5;
     run.zMid = is3d ? 0.5 * kHeight / dx - 0.5 : 0.0;
@@ -71,13 +71,13 @@ CylinderRun buildCylinderRun(const CylinderSetup& setup) {
     const double H = height;
     std::function<glm::dvec3(double, double)> profile;
     if (is3d) {
-        const double peak = 2.25 * u;  // mean = 4/9 of the peak for this profile
+        const double peak = 2.25 * u;  // the average is 4/9 of the fastest
         profile = [peak, H](double y, double z) {
             const double s = y + 0.5, t = z + 0.5;
             return glm::dvec3(16.0 * peak * s * t * (H - s) * (H - t) / (H * H * H * H), 0.0, 0.0);
         };
     } else {
-        const double peak = 1.5 * u;  // mean = 2/3 of the peak
+        const double peak = 1.5 * u;  // the average is 2/3 of the fastest
         profile = [peak, H](double y, double) {
             const double s = y + 0.5;
             return glm::dvec3(4.0 * peak * s * (H - s) / (H * H), 0.0, 0.0);
@@ -90,11 +90,11 @@ CylinderRun buildCylinderRun(const CylinderSetup& setup) {
     return run;
 }
 
-// --- Signal analysis -------------------------------------------------------
+// --- Finding the rhythm of the forces ------------------------------------------
 
 double parabolicPeak(double a, double b, double c) {
     const double denom = a - 2.0 * b + c;
-    if (denom >= 0.0) return b;  // not a peak shape; keep the sample
+    if (denom >= 0.0) return b;  // not a peak, so keep the value
     const double off = 0.5 * (a - c) / denom;
     return b - 0.25 * (a - c) * off;
 }
@@ -112,7 +112,7 @@ void PeriodAnalyzer::add(double t, double value) {
         Period p;
         p.start = lastCrossing_;
         p.length = crossing - lastCrossing_;
-        const std::size_t i0 = lastCrossingIndex_, i1 = k;  // samples i0..i1 span the period
+        const std::size_t i0 = lastCrossingIndex_, i1 = k;  // the values between i0 and i1 make one beat
         std::size_t imax = i0, imin = i0;
         double area = 0.0;
         for (std::size_t i = i0; i <= i1; ++i) {
@@ -131,7 +131,7 @@ void PeriodAnalyzer::add(double t, double value) {
 }
 
 bool PeriodAnalyzer::settled(int count, double periodTolerance, double peakTolerance) const {
-    if (static_cast<int>(periods_.size()) < count + 2) return false;  // skip the start-up periods
+    if (static_cast<int>(periods_.size()) < count + 2) return false;  // skip the first few beats
     const auto first = periods_.end() - count;
     double lmin = 1e300, lmax = -1e300, pmin = 1e300, pmax = -1e300, amp = 0.0;
     for (auto it = first; it != periods_.end(); ++it) {
@@ -149,8 +149,7 @@ bool PeriodAnalyzer::settled(int count, double periodTolerance, double peakToler
 
 namespace {
 
-// Density on the cylinder's front or back point (on the line y = cy, z = zMid),
-// extrapolated from the two nearest fluid cells outside it.
+// The pressure at the front or back of the cylinder, continued from the two nearest air cells.
 double surfaceDensity(LbmSolver& solver, const CylinderRun& run, bool front) {
     const int y0 = static_cast<int>(std::floor(run.cy));
     const int z0 = static_cast<int>(std::floor(run.zMid));
@@ -167,9 +166,9 @@ double surfaceDensity(LbmSolver& solver, const CylinderRun& run, bool front) {
             }
         return sum / count;
     };
-    // The nearest cell centres outside the cylinder on that line.
+    // The nearest cells outside the cylinder on that line.
     int xa = front ? static_cast<int>(std::floor(xs)) : static_cast<int>(std::ceil(xs));
-    const double dy = run.cy - y0;  // 0.5: rows sit half a cell either side
+    const double dy = run.cy - y0;  // a row of cells sits half a cell to each side
     const auto outside = [&](int x) { const double ddx = x - run.cx; return ddx * ddx + dy * dy >= r * r; };
     while (!outside(xa)) xa += front ? -1 : 1;
     const int xb = front ? xa - 1 : xa + 1;
@@ -211,10 +210,10 @@ CylinderResult runCylinder(LbmSolver& solver, const CylinderRun& run, const std:
     const auto say = [&](const std::string& text) { if (progress) progress(text); };
 
     if (!shedding) {
-        // Steady: run until drag stops changing over a few sound crossings of the tunnel.
+        // Steady flow: run until the drag stops changing.
         const int every = 50;
         const int window = std::max(20, static_cast<int>(3.5 * nx / every));
-        // Slower lattice speeds need proportionally more steps for the same simulated time.
+        // When the air moves slower on the grid, the same time takes more steps.
         const double slower = std::max(1.0, 0.04 / u);
         const auto maxSteps = static_cast<std::uint64_t>((run.setup.which == CylinderCase::Dfg3D1Z ? 120000 : 200000) * slower);
         std::uint64_t nextReport = 20000;
@@ -253,13 +252,14 @@ CylinderResult runCylinder(LbmSolver& solver, const CylinderRun& run, const std:
         res.cl = cl / k;
         const double rhoFront = surfaceDensity(solver, run, true);
         const double rhoBack = surfaceDensity(solver, run, false);
-        const double c = run.dx / run.dt;  // lattice speed [m/s]
-        res.deltaP = (rhoFront - rhoBack) / 3.0 * c * c;  // rho = 1 kg/m^3
+        const double c = run.dx / run.dt;  // turns grid speed into real speed [m/s]
+        res.deltaP = (rhoFront - rhoBack) / 3.0 * c * c;  // the air's density is 1 kg/m^3
     } else {
-        // Shedding: sample ~100 times per period until the lift settles into a repeating pattern.
+        // The wake swings from side to side: measure about 100 times per swing, until every swing
+        // looks the same.
         const double periodSteps = run.diameterLu / (0.3 * u);
         const int every = std::max(1, static_cast<int>(std::lround(periodSteps / 100.0)));
-        const auto maxSteps = static_cast<std::uint64_t>(40.0 / run.dt);  // 40 s of simulated time
+        const auto maxSteps = static_cast<std::uint64_t>(40.0 / run.dt);  // 40 seconds of simulated time
         PeriodAnalyzer lift;
         std::size_t lastReported = 0;
         while (solver.steps() < maxSteps) {

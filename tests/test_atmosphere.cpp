@@ -1,5 +1,4 @@
-// Standard atmosphere checked against the published U.S. Standard Atmosphere
-// 1976 table (geometric altitudes).
+// Compares our air with the published table of the U.S. Standard Atmosphere 1976.
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -20,7 +19,7 @@ TEST_CASE("ISA sea level matches the standard", "[atmosphere]") {
 
 TEST_CASE("ISA matches the 1976 table at altitude", "[atmosphere]") {
     struct Row { double z, t, p, rho; };
-    // Geometric altitude [m], T [K], p [Pa], rho [kg/m^3] from the 1976 tables.
+    // Height [m], temperature [K], pressure [Pa] and density [kg/m^3] from the table.
     const Row rows[] = {
         {1000.0, 281.651, 89874.6, 1.11166},
         {5000.0, 255.676, 54048.3, 0.736429},
@@ -46,18 +45,18 @@ TEST_CASE("Hot day keeps pressure and lowers density", "[atmosphere]") {
 }
 
 TEST_CASE("Small altitude changes change the air", "[atmosphere][sensitivity]") {
-    // Simulation rule: no rounding. One metre higher must give thinner air.
+    // Nothing is rounded: one metre higher must give thinner air.
     const auto a = standardAtmosphere(1000.0);
     const auto b = standardAtmosphere(1001.0);
     CHECK(b.density < a.density);
     CHECK(b.pressure < a.pressure);
-    // Same input twice gives exactly the same answer.
+    // The same input gives exactly the same answer.
     CHECK(standardAtmosphere(1000.0).density == a.density);
 }
 
 TEST_CASE("Reynolds and Mach numbers", "[atmosphere]") {
     const auto s = standardAtmosphere(0.0);
-    // 0.25 m chord at 20 m/s: Re = 1.225 * 20 * 0.25 / 1.7894e-5 ~ 342,300
+    // A 0.25 m chord at 20 m/s gives about 342,300.
     CHECK(aw::reynoldsNumber(s.density, 20.0, 0.25, s.viscosity) == Approx(342300.0).epsilon(2e-3));
     CHECK(aw::machNumber(340.294, s.speedOfSound) == Approx(1.0).epsilon(1e-5));
     CHECK(aw::dynamicPressure(1.225, 20.0) == Approx(245.0));

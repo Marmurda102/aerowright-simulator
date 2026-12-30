@@ -84,7 +84,7 @@ void SceneRenderer::buildWindArrow(const SceneStyle& style) {
     // Upstream of the model, pointing the way the air moves (+x).
     std::vector<float> data;
     const glm::vec4 c = style.windArrow;
-    // Unit size; scaled by the model size when drawn.
+    // Drawn at a size of 1, and made bigger to suit the design.
     for (float y : {-0.25f, 0.0f, 0.25f}) {
         const glm::vec3 tail(-0.45f, y, 0.0f), tip(-0.15f, y, 0.0f);
         pushLine(data, tail, tip, c);
@@ -95,18 +95,19 @@ void SceneRenderer::buildWindArrow(const SceneStyle& style) {
     windBuiltColor_ = c;
 }
 
-void SceneRenderer::setMesh(const Mesh& mesh) {
+void SceneRenderer::setMesh(const Mesh& mesh, const std::vector<float>* stress) {
     if (!meshVao_) {
         glGenVertexArrays(1, &meshVao_);
         glGenBuffers(1, &meshVbo_);
         glGenBuffers(1, &meshEbo_);
     }
     std::vector<float> interleaved;
-    interleaved.reserve(mesh.positions.size() * 6);
+    interleaved.reserve(mesh.positions.size() * 7);
+    const bool coloured = stress && stress->size() == mesh.positions.size();
     for (std::size_t i = 0; i < mesh.positions.size(); ++i) {
         const auto& p = mesh.positions[i];
         const auto& n = mesh.normals[i];
-        interleaved.insert(interleaved.end(), {p.x, p.y, p.z, n.x, n.y, n.z});
+        interleaved.insert(interleaved.end(), {p.x, p.y, p.z, n.x, n.y, n.z, coloured ? (*stress)[i] : -1.0f});
     }
     glBindVertexArray(meshVao_);
     glBindBuffer(GL_ARRAY_BUFFER, meshVbo_);
@@ -115,9 +116,11 @@ void SceneRenderer::setMesh(const Mesh& mesh) {
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(mesh.indices.size() * sizeof(std::uint32_t)),
                  mesh.indices.data(), GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), reinterpret_cast<void*>(0));
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 7 * sizeof(float), reinterpret_cast<void*>(0));
     glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), reinterpret_cast<void*>(3 * sizeof(float)));
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 7 * sizeof(float), reinterpret_cast<void*>(3 * sizeof(float)));
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 7 * sizeof(float), reinterpret_cast<void*>(6 * sizeof(float)));
     glBindVertexArray(0);
     meshIndexCount_ = static_cast<GLsizei>(mesh.indices.size());
 
@@ -150,7 +153,7 @@ void SceneRenderer::render(const OrbitCamera& camera, int width, int height, con
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-    // Section view: whichever side is nearer the viewer is taken away.
+    // The view that is cut open: take away the side nearer the viewer.
     const glm::vec3 toViewer = glm::normalize(camera.position() - camera.target);
     const float cutY = options.sectionAt * halfWidth;
     const glm::vec4 noCut(0.0f);
@@ -161,7 +164,7 @@ void SceneRenderer::render(const OrbitCamera& camera, int width, int height, con
     lineShader_.set("uUseVertexColor", 1);
     lineShader_.set("uColor", glm::vec4(1.0f));
     if (options.showGrid && grid_.count > 0) {
-        // Ten times bigger squares for a plane than for a model.
+        // The squares are ten times bigger for a plane.
         const float grow = std::pow(10.0f, std::max(0.0f, std::floor(std::log10(std::max(modelSize, 1e-3f) / 2.0f)) + 1.0f));
         const glm::mat4 floor = glm::scale(glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, floorZ)), glm::vec3(grow, grow, 1.0f));
         lineShader_.set("uMvp", viewProj * floor);

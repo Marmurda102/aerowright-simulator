@@ -22,12 +22,8 @@ WingGeometry wingGeometry(const WingParams& p) {
 
 namespace {
 
-// Adds a flat cap (tip face), wound so its face normal points along outward.
-// The ring runs trailing edge -> over the top -> leading edge (index le) ->
-// underneath -> trailing edge. The cap is a strip of triangles across the
-// section, top point to bottom point, front to back: it stays inside the
-// outline however curved the section is (a fan from one middle point would
-// spill outside a strongly cambered one).
+// Closes the end of a wing with a flat cap. It is built from strips between the top and the
+// bottom, so it stays inside the outline even on a very curved airfoil.
 void addCap(Mesh& mesh, const std::vector<glm::vec3>& ring, int le, const glm::vec3& outward) {
     const auto base = static_cast<std::uint32_t>(mesh.positions.size());
     for (const auto& p : ring) {
@@ -42,9 +38,9 @@ void addCap(Mesh& mesh, const std::vector<glm::vec3>& ring, int le, const glm::v
         if (glm::dot(faceNormal, outward) < 0.0f) std::swap(b, c);
         mesh.indices.insert(mesh.indices.end(), {a, b, c});
     };
-    // Walk both surfaces from the leading edge back, keeping level with each other.
-    const int upperCount = le, lowerCount = n - 1 - le;  // steps on each side
-    int u = 0, l = 0;  // steps taken: upper point le - u, lower point le + l
+    // Go back along the top and the bottom together, side by side.
+    const int upperCount = le, lowerCount = n - 1 - le;  // steps on the top and on the bottom
+    int u = 0, l = 0;  // steps taken so far
     while (u < upperCount || l < lowerCount) {
         const bool stepUpper = l >= lowerCount || (u < upperCount && (u + 1) * lowerCount <= (l + 1) * upperCount);
         if (stepUpper) {
@@ -61,7 +57,7 @@ void addCap(Mesh& mesh, const std::vector<glm::vec3>& ring, int le, const glm::v
 
 SectionPose sectionPose(const WingParams& p, double eta, bool left, const glm::dvec3& rightOrigin) {
     SectionPose sp;
-    // The left twin is the right side's mirror image across the centre line (y = 0).
+    // The left half is a mirror image of the right half.
     const glm::dvec3 origin(rightOrigin.x, left ? -rightOrigin.y : rightOrigin.y, rightOrigin.z);
     const double halfSpan = 0.5 * p.span;
     const double sPos = std::clamp(eta, 0.0, 1.0) * halfSpan;
@@ -73,7 +69,7 @@ SectionPose sectionPose(const WingParams& p, double eta, bool left, const glm::d
     sp.spanDir = glm::dvec3(0.0, side * std::cos(gamma), std::sin(gamma));
     const glm::dvec3 up0(0.0, -side * std::sin(gamma), std::cos(gamma));
     const glm::dvec3 x0(1.0, 0.0, 0.0);
-    const double theta = units::degToRad(p.incidence + p.twist * std::clamp(eta, 0.0, 1.0));  // nose-up positive
+    const double theta = units::degToRad(p.incidence + p.twist * std::clamp(eta, 0.0, 1.0));  // nose up is positive
     sp.chordDir = std::cos(theta) * x0 - std::sin(theta) * up0;
     sp.upDir = std::sin(theta) * x0 + std::cos(theta) * up0;
     const glm::dvec3 le0 = origin + glm::dvec3(sPos * sweep, 0.0, 0.0) + sPos * sp.spanDir;
@@ -94,26 +90,25 @@ Mesh buildWingMesh(const WingParams& p, const std::vector<glm::dvec2>& airfoil, 
     Mesh mesh;
     if (airfoil.size() < 3 || p.span <= 0.0 || p.rootChord <= 0.0) return mesh;
     if (mirror && std::abs(origin.y) > 1e-9) {
-        // Root off the centre line (an outer panel): two separate halves, the
-        // left one the mirror image of the right across y = 0.
+        // This piece starts away from the middle of the plane, so it is two separate halves, one
+        // the mirror image of the other.
         mesh = buildWingMesh(p, airfoil, false, origin);
         Mesh left = mesh;
         for (auto& q : left.positions) q.y = -q.y;
         for (auto& n : left.normals) n.y = -n.y;
         for (auto& q : left.edgeLines) q.y = -q.y;
-        for (std::size_t k = 0; k + 2 < left.indices.size(); k += 3) std::swap(left.indices[k + 1], left.indices[k + 2]);  // keep faces outward
+        for (std::size_t k = 0; k + 2 < left.indices.size(); k += 3) std::swap(left.indices[k + 1], left.indices[k + 2]);  // keeps the triangles facing outwards
         appendMesh(mesh, left);
         return mesh;
     }
 
     const int half = std::max(p.spanStations / 2, 1);
-    const int stations = mirror ? 2 * half + 1 : half + 1;  // a mirrored wing has a station exactly at the root
+    const int stations = mirror ? 2 * half + 1 : half + 1;  // a whole wing has a section exactly in the middle
     const int rootStation = mirror ? half : 0;
     const auto pointsPerStation = static_cast<int>(airfoil.size());
     const int leadingEdgeIndex = (pointsPerStation - 1) / 2;
 
-    // Sections from the left tip (or the root) to the right tip, worked in
-    // double precision and stored as float for the GPU.
+    // The sections, from the left tip (or the inner end) to the right tip.
     std::vector<std::vector<glm::vec3>> rings(stations);
     for (int s = 0; s < stations; ++s) {
         const double eta = mirror ? -1.0 + static_cast<double>(s) / half : static_cast<double>(s) / half;
@@ -122,9 +117,8 @@ Mesh buildWingMesh(const WingParams& p, const std::vector<glm::dvec2>& airfoil, 
         for (const auto& pt : airfoil) rings[s].push_back(glm::vec3(pose.point(pt.x, pt.y)));
     }
 
-    // Skin: one vertex per (station, outline point); smooth normals along the
-    // chord, but the trailing edge stays sharp because its first and last
-    // points are separate vertices.
+    // The skin between the sections. It is shaded smoothly, except at the back edge, which stays
+    // sharp.
     for (const auto& ring : rings) {
         mesh.positions.insert(mesh.positions.end(), ring.begin(), ring.end());
     }
@@ -137,7 +131,7 @@ Mesh buildWingMesh(const WingParams& p, const std::vector<glm::dvec2>& airfoil, 
             for (const auto& tri : {std::array<std::uint32_t, 3>{a, b, c}, std::array<std::uint32_t, 3>{b, d, c}}) {
                 const glm::vec3 n = glm::cross(mesh.positions[tri[1]] - mesh.positions[tri[0]],
                                                mesh.positions[tri[2]] - mesh.positions[tri[0]]);
-                for (auto v : tri) mesh.normals[v] += n;  // area-weighted
+                for (auto v : tri) mesh.normals[v] += n;  // bigger triangles count for more
             }
         }
     }
@@ -146,7 +140,7 @@ Mesh buildWingMesh(const WingParams& p, const std::vector<glm::dvec2>& airfoil, 
         n = len > 0.0f ? n / len : glm::vec3(0.0f, 0.0f, 1.0f);
     }
 
-    // End caps, fanned around a point on the camber line at 30 % chord.
+    // The caps on both ends.
     auto capCentre = [&](int s) {
         const auto& ring = rings[s];
         const glm::vec3 le = ring[leadingEdgeIndex];
@@ -161,7 +155,7 @@ Mesh buildWingMesh(const WingParams& p, const std::vector<glm::dvec2>& airfoil, 
     addCap(mesh, rings.front(), leadingEdgeIndex, outwardAt(0, 1));
     addCap(mesh, rings.back(), leadingEdgeIndex, outwardAt(stations - 1, stations - 2));
 
-    // Outline edges: both ends, the root, the leading and trailing edges.
+    // The outline: both ends, the middle, and the front and back edges.
     auto addRingEdges = [&](int s) {
         const auto& ring = rings[s];
         for (std::size_t i = 0; i + 1 < ring.size(); ++i) {

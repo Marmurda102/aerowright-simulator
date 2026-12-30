@@ -5,6 +5,16 @@
 #include <imgui.h>
 #include <implot.h>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 #include "render/SceneRenderer.h"
 
 namespace aw {
@@ -132,7 +142,7 @@ void lightColors(ImGuiStyle& s, SceneStyle& scene) {
     c[ImGuiCol_ScrollbarGrabActive] = rgb(150, 154, 162);
     c[ImGuiCol_CheckMark] = accent;
     c[ImGuiCol_CheckboxSelectedBg] = frame;
-    c[ImGuiCol_SliderGrab] = accentDim;  // pale: the value written over it stays readable
+    c[ImGuiCol_SliderGrab] = accentDim;  // pale, so the value on top can be read
     c[ImGuiCol_SliderGrabActive] = rgb(140, 174, 232);
     c[ImGuiCol_Button] = rgb(232, 234, 238);
     c[ImGuiCol_ButtonHovered] = rgb(220, 224, 232);
@@ -174,12 +184,27 @@ void lightColors(ImGuiStyle& s, SceneStyle& scene) {
     scene.windArrow = {0.15f, 0.39f, 0.84f, 1.0f};
 }
 
+// Our own letters for the name. They are inside the program (resources/Aerowright.rc.in).
+ImFont* titleFont() {
+#ifdef _WIN32
+    HRSRC found = FindResourceA(nullptr, "TITLE_FONT", MAKEINTRESOURCEA(10));  // 10 = plain data
+    HGLOBAL loaded = found ? LoadResource(nullptr, found) : nullptr;
+    void* data = loaded ? LockResource(loaded) : nullptr;
+    if (!data) return nullptr;
+    ImFontConfig config;
+    config.FontDataOwnedByAtlas = false;  // it stays in the program's own memory
+    return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data, static_cast<int>(SizeofResource(nullptr, found)), kUiFontSize, &config);
+#else
+    return nullptr;
+#endif
+}
+
 }  // namespace
 
 Fonts loadFonts(float dpiScale) {
     ImGuiIO& io = ImGui::GetIO();
     Fonts fonts;
-    // Windows' own fonts: always present, nothing extra to ship or license.
+    // The fonts that come with Windows.
     const char* uiPath = "C:\\Windows\\Fonts\\segoeui.ttf";
     const char* monoPath = "C:\\Windows\\Fonts\\consola.ttf";
     if (std::filesystem::exists(uiPath)) fonts.ui = io.Fonts->AddFontFromFileTTF(uiPath, kUiFontSize);
@@ -187,11 +212,8 @@ Fonts loadFonts(float dpiScale) {
     if (std::filesystem::exists(monoPath)) fonts.mono = io.Fonts->AddFontFromFileTTF(monoPath, kMonoFontSize);
     if (!fonts.mono) fonts.mono = fonts.ui;
     fonts.monoSize = kMonoFontSize;
-    const auto extra = [&](const char* path) {
-        ImFont* f = std::filesystem::exists(path) ? io.Fonts->AddFontFromFileTTF(path, kUiFontSize) : nullptr;
-        return f ? f : fonts.ui;  // not on this computer: the normal font
-    };
-    fonts.title = extra("C:\\Windows\\Fonts\\bahnschrift.ttf");
+    fonts.title = titleFont();
+    if (!fonts.title) fonts.title = fonts.ui;
     ImGui::GetStyle().FontSizeBase = kUiFontSize;
     ImGui::GetStyle().FontScaleDpi = dpiScale;
     return fonts;

@@ -1,9 +1,7 @@
 #pragma once
-// Any closed triangle mesh as a solid in the particle wind tunnel.
-// Inside test: count how many times a ray along +x crosses the surface
-// (odd = inside). Surface position on each link: exact segment-triangle hit,
-// so the wall sits between cells and sub-millimetre moves still change the
-// forces. Triangles are sorted into 1-cell bins over (y, z) to keep it fast.
+// Puts any closed 3D shape into live air.
+// A cell is inside if a straight line from it goes through the surface an odd number of times. The
+// exact place of the surface is kept too, so even tiny changes to a wing change its forces.
 
 #include <cstdint>
 #include <vector>
@@ -16,7 +14,7 @@ namespace aw::lbm {
 
 class MeshShape final : public LbmShape {
 public:
-    // vertices already in lattice coordinates; 3 indices per triangle.
+    // The shape on the grid, three points for each triangle.
     MeshShape(const std::vector<glm::dvec3>& vertices, const std::vector<std::uint32_t>& indices);
 
     bool inside(const glm::dvec3& p) const override;
@@ -39,7 +37,7 @@ private:
     std::vector<std::vector<std::uint32_t>> bins_;
 };
 
-// Closed sphere mesh (latitude/longitude), for tests and the sphere check.
+// A ball, for the tests.
 void makeSphereMesh(const glm::dvec3& centre, double radius, int segments, std::vector<glm::dvec3>& vertices,
                     std::vector<std::uint32_t>& indices);
 

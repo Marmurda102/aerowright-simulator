@@ -39,7 +39,7 @@ double clMax(const PanelAirfoil& af, double re, double* atAngle) {
 }  // namespace
 
 TEST_CASE("Panel method: inviscid lift of a thick airfoil", "[aero]") {
-    // Thin-airfoil theory with the thickness correction: 2 pi (1 + 0.77 t) per radian.
+    // What thin airfoil theory says, corrected for the thickness.
     const PanelAirfoil af = makeSection("0012");
     REQUIRE(af.valid());
     const double slope = af.solveInviscid(5.0).cl / (5.0 * 3.14159265358979 / 180.0);
@@ -49,8 +49,9 @@ TEST_CASE("Panel method: inviscid lift of a thick airfoil", "[aero]") {
 }
 
 TEST_CASE("NACA 0012 at Re 3 million matches wind-tunnel data", "[aero]") {
-    // Abbott & von Doenhoff (1959) and Ladson (1988): lift slope about 0.105-0.11
-    // per degree, minimum drag about 0.006, max lift about 1.45-1.6 near 15-16 degrees.
+    // Measured (Abbott and von Doenhoff 1959, Ladson 1988): the lift grows by about 0.105 to 0.11
+    // a degree, the lowest drag is about 0.006, and the most lift is about 1.45 to 1.6 near 15 to
+    // 16 degrees.
     const PanelAirfoil af = makeSection("0012");
     const double slope = af.solve(4.0, 3e6).cl / 4.0;
     CHECK(slope > 0.100);
@@ -67,8 +68,8 @@ TEST_CASE("NACA 0012 at Re 3 million matches wind-tunnel data", "[aero]") {
 }
 
 TEST_CASE("NACA 2412 at Re 3 million matches wind-tunnel data", "[aero]") {
-    // Abbott & von Doenhoff: CL 0.25 at 0 degrees, zero lift near -2 degrees,
-    // Cm about -0.05, max lift about 1.6-1.7 near 16 degrees.
+    // Measured (Abbott and von Doenhoff): a lift coefficient of 0.25 at 0 degrees, no lift near -2
+    // degrees, and the most lift about 1.6 to 1.7 near 16 degrees.
     const PanelAirfoil af = makeSection("2412");
     const auto r0 = af.solve(0.0, 3e6);
     CHECK(r0.cl > 0.18);
@@ -85,8 +86,8 @@ TEST_CASE("NACA 2412 at Re 3 million matches wind-tunnel data", "[aero]") {
 }
 
 TEST_CASE("Big fast wings still stall near 16 degrees", "[aero][regression]") {
-    // Abbott & von Doenhoff: NACA 2412 at Re 9 million peaks at CL about 1.7
-    // near 16 degrees. An airliner's wing (Re about 30 million) is no different.
+    // Measured (Abbott and von Doenhoff): the most lift is about 1.7 near 16 degrees at a Reynolds
+    // number of 9 million. An airliner's 30 million is no different.
     const PanelAirfoil af = makeSection("2412");
     for (double re : {9e6, 3e7}) {
         double angle = 0.0;
@@ -96,14 +97,14 @@ TEST_CASE("Big fast wings still stall near 16 degrees", "[aero][regression]") {
         CHECK(angle >= 13.0);
         CHECK(angle <= 19.0);
     }
-    CHECK(af.solve(2.0, 3e7).cd < af.solve(2.0, 3e6).cd);  // drag still falls with Reynolds number
+    CHECK(af.solve(2.0, 3e7).cd < af.solve(2.0, 3e6).cd);  // the drag still falls when the wing gets bigger or faster
 }
 
 TEST_CASE("Curved airfoils stall when real ones do", "[aero][regression]") {
-    // Read off the charts in Abbott & von Doenhoff (1959), smooth surface, Re 3
-    // to 9 million: NACA 2412 peaks at 1.6-1.7 near 15.5-17 degrees, 2415 at
-    // 1.4-1.63 near 14-16, 4412 at 1.5-1.67 near 14-15. By 20 degrees each has
-    // clearly lost lift. (4415 and 6412 are close relatives, held to the same shape.)
+    // Read from the graphs in Abbott and von Doenhoff (1959). The most lift is 1.6 to 1.7 near
+    // 15.5 to 17 degrees for NACA 2412, 1.4 to 1.63 near 14 to 16 for 2415, and 1.5 to 1.67 near
+    // 14 to 15 for 4412. By 20 degrees all of them have clearly lost lift. 4415 and 6412 are close
+    // to these.
     struct Real {
         const char* code;
         double liftLo, liftHi, angleLo, angleHi;
@@ -130,9 +131,8 @@ TEST_CASE("Thinner air (lower Reynolds number) means more drag", "[aero]") {
 }
 
 TEST_CASE("Vortex lattice: lift slope of a rectangular wing", "[aero]") {
-    // Flat rectangular wing, aspect ratio 6. Lifting-surface theory (and the
-    // Helmbold formula) give about 4.3-4.5 per radian; elliptic induced drag
-    // is CL^2 / (pi AR e) with e close to 0.9-1.
+    // A flat straight wing with an aspect ratio of 6. Theory gives a lift growth of about 4.3 to
+    // 4.5 per radian, and a drag from lift close to the least possible.
     SurfaceInput s;
     s.wing.span = 1.2;
     s.wing.rootChord = 0.2;
@@ -148,7 +148,7 @@ TEST_CASE("Vortex lattice: lift slope of a rectangular wing", "[aero]") {
     fc.alphaDeg = 4.0;
     fc.referenceArea = 0.24;
     fc.referenceChord = 0.2;
-    const AeroResult r = vlm.solve(fc);  // no section model: the lattice alone
+    const AeroResult r = vlm.solve(fc);  // the wing calculation alone, without airfoils
     REQUIRE(r.ok);
     const double slope = r.cl / (4.0 * 3.14159265358979 / 180.0);
     CHECK(slope > 4.2);
@@ -156,6 +156,54 @@ TEST_CASE("Vortex lattice: lift slope of a rectangular wing", "[aero]") {
     const double e = r.cl * r.cl / (3.14159265358979 * 6.0 * r.cdi);
     CHECK(e > 0.85);
     CHECK(e < 1.02);
+}
+
+TEST_CASE("Vortex lattice: drag from lift with dihedral, incidence and a wing in pieces", "[aero]") {
+    // No flat wing can have less drag from lift than CL^2 / (pi AR). That must hold however the
+    // wing is tilted or cut into pieces.
+    struct Cut {
+        double y, chord, front;
+    };
+    const auto share = [](const std::vector<Cut>& cuts, double dihedral, double incidence) {
+        constexpr double kDeg = 3.14159265358979 / 180.0;
+        std::vector<SurfaceInput> pieces;
+        double area = 0.0;
+        for (std::size_t i = 0; i + 1 < cuts.size(); ++i) {
+            const double width = cuts[i + 1].y - cuts[i].y;
+            SurfaceInput s;
+            s.wing.span = 2.0 * width;
+            s.wing.rootChord = cuts[i].chord;
+            s.wing.tipChord = cuts[i + 1].chord;
+            s.wing.sweep = std::atan((cuts[i + 1].front - cuts[i].front) / width) / kDeg;
+            s.wing.dihedral = dihedral;
+            s.wing.incidence = incidence;
+            s.wing.twist = 0.0;
+            s.airfoil = {0.02, 0.4, 0.12, true};
+            s.origin = {cuts[i].front, cuts[i].y * std::cos(dihedral * kDeg), cuts[i].y * std::sin(dihedral * kDeg)};
+            pieces.push_back(s);
+            area += (cuts[i].chord + cuts[i + 1].chord) * width;
+        }
+        VortexLattice vlm;
+        vlm.build(pieces, 12);
+        FlowConditions fc;
+        fc.alphaDeg = 6.0 - incidence;
+        fc.referenceArea = area;
+        const AeroResult r = vlm.solve(fc);
+        const double span = 2.0 * cuts.back().y;
+        return r.cdi / (r.cl * r.cl / (3.14159265358979 * span * span / area));
+    };
+    const std::vector<Cut> whole{{0.0, 1.4, 0.0}, {4.0, 0.7, 0.0}}, cut{{0.0, 1.4, 0.0}, {0.5, 1.3125, 0.0}, {1.2, 1.19, 0.0}, {4.0, 0.7, 0.0}},
+        stepped{{0.0, 1.6, -0.25}, {0.5, 1.5, -0.25}, {1.2, 1.19, 0.0}, {4.0, 0.7, 0.0}};
+    for (const double dihedral : {-4.0, 0.0, 5.0, 10.0}) {
+        for (const double incidence : {0.0, 2.0, 5.0}) {
+            INFO("dihedral " << dihedral << ", incidence " << incidence);
+            for (const auto* wing : {&whole, &cut, &stepped}) {
+                const double s = share(*wing, dihedral, incidence);
+                CHECK(s > 0.94);
+                CHECK(s < 1.10);
+            }
+        }
+    }
 }
 
 TEST_CASE("Vortex lattice with viscous sections: a real wing", "[aero]") {
@@ -178,7 +226,7 @@ TEST_CASE("Vortex lattice with viscous sections: a real wing", "[aero]") {
             bestAngle = a;
         }
         if (a == 4.0) {
-            // Lifting-line estimate: about 4.4 per radian on (4 + 2.1 zero-lift - 0.9 mean washout) degrees = 0.40.
+            // A quick estimate by hand gives 0.40.
             CHECK(r.cl > 0.33);
             CHECK(r.cl < 0.50);
             CHECK(r.cd > 0.010);
@@ -192,9 +240,8 @@ TEST_CASE("Vortex lattice with viscous sections: a real wing", "[aero]") {
 }
 
 TEST_CASE("Swept wings stall earlier, as the published chart says", "[aero][regression]") {
-    // USAF DATCOM (1978), figure 4.1.3.4-21: most lift of a long, untwisted
-    // wing with a rounded (12% thick) airfoil, against leading-edge sweep, as a
-    // share of the unswept wing's. A thin airfoil loses much less.
+    // From USAF DATCOM (1978), figure 4.1.3.4-21: how much of its most lift a wing keeps when it
+    // is swept back. A thin airfoil loses much less.
     CHECK(sweepLiftFactor(0.0, 0.12) == Approx(1.0));
     CHECK(sweepLiftFactor(30.0, 0.12) == Approx(0.795 / 0.90));
     CHECK(sweepLiftFactor(-30.0, 0.12) == Approx(sweepLiftFactor(30.0, 0.12)));
@@ -232,7 +279,7 @@ TEST_CASE("Swept wings stall earlier, as the published chart says", "[aero][regr
     // At a model's size (Reynolds number 300,000) sweep costs far less.
     CHECK(mostLift(30.0, 1.1) / mostLift(0.0, 1.1) > 0.93);
 
-    // The strips add up to the wing's real area, however far it is swept.
+    // The strips add up to the wing's real area, however far it is swept back.
     s.wing.sweep = 40.0;
     VortexLattice vlm;
     vlm.build({s});
@@ -289,7 +336,7 @@ TEST_CASE("Tunnel picture: flow lines pass the airfoil", "[aero]") {
         if (line.back().x > 1.5f) ++across;
     }
     CHECK(across >= 15);  // nearly every line gets past the wing
-    // Faster air (negative Cp) over the top than under it.
+    // The air is faster over the top than underneath.
     const auto cpAt = [&](float x, float y) {
         const int i = static_cast<int>(std::lround((x - pic.x0) / (pic.x1 - pic.x0) * (pic.gw - 1)));
         const int j = static_cast<int>(std::lround((y - pic.y0) / (pic.y1 - pic.y0) * (pic.gh - 1)));
@@ -313,19 +360,19 @@ TEST_CASE("Timed test records a sweep and exports it", "[aero]") {
     model.prepare(project);
     aw::TunnelTest test;
     test.start(project, model.conditions(project, results), results.geometry.meanAeroChord);
-    // The samples are worked out on a worker thread; the ones due by 0.5 s show up.
+    // The values are worked out in the background. The ones due by 0.5 s show up.
     test.advance(model, 0.5);
     for (int k = 0; k < 1000 && test.samples().size() < 11; ++k) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
         test.advance(model, 0.5);
     }
     CHECK(test.running());
-    REQUIRE(test.samples().size() == 11);  // 0, 0.05 .. 0.5 s: only those due
+    REQUIRE(test.samples().size() == 11);  // 0, 0.05 .. 0.5 s: only those
     const double liftAt5 = test.samples()[5].lift;
-    test.runAll(model);  // the rest at once, on this thread
+    test.runAll(model);  // the rest at once
     CHECK_FALSE(test.running());
     REQUIRE(test.samples().size() == 41);  // 2 s at 20 a second, both ends
-    // The worker's numbers match working it out directly.
+    // They are the same as when worked out directly.
     aw::TunnelTest direct;
     direct.start(project, model.conditions(project, results), results.geometry.meanAeroChord);
     direct.runAll(model);
@@ -341,8 +388,8 @@ TEST_CASE("Timed test records a sweep and exports it", "[aero]") {
 }
 
 TEST_CASE("A mirrored outer panel's twin sits on the other side of the centre line", "[geometry]") {
-    // The flying wing's outer panels start away from the centre line; their
-    // twins must be their mirror images across y = 0, not folded back.
+    // The outer pieces of the flying wing start away from the middle. Their twins must be mirrored
+    // across the middle.
     const aw::Project p = aw::presetFlyingWing();
     const auto r = aw::evaluate(p);
     glm::vec3 lo(1e9f), hi(-1e9f);
@@ -352,7 +399,7 @@ TEST_CASE("A mirrored outer panel's twin sits on the other side of the centre li
     }
     CHECK(lo.y == Approx(-hi.y).margin(1e-4));
     CHECK(hi.y == Approx(0.9).margin(0.01));  // 1.8 m span
-    // The engine sees the same: left and right halves load the same.
+    // The calculation sees the same: both halves carry the same.
     aw::AeroModel model;
     model.prepare(p);
     const auto res = model.solve(model.conditions(p, r));
@@ -390,9 +437,9 @@ TEST_CASE("Every template builds and flies with sensible numbers", "[templates]"
         CHECK(std::isfinite(f.lift));
         CHECK(std::isfinite(f.drag));
         CHECK(f.drag > 0.0);
-        CHECK(f.lift > 0.0);  // every template flies at its own starting angle and speed
+        CHECK(f.lift > 0.0);  // every preset flies at its own pitch and speed
         CHECK(f.lift / f.drag < 60.0);
-        // Wings-only templates have no tail or fin.
+        // The wing presets have no tail or fin.
         if (p.kind == aw::DesignKind::Airfoil) {
             for (const aw::Part& part : p.parts) CHECK(part.kind == aw::PartKind::Wing);
         }
@@ -404,7 +451,7 @@ TEST_CASE("Every template builds and flies with sensible numbers", "[templates]"
 }
 
 TEST_CASE("A long slim wing has a better lift / drag than a stubby one", "[templates][regression]") {
-    // Same airfoil, same area, same speed and angle: only the shape differs.
+    // The same airfoil, area, speed and pitch. Only the shape is different.
     aw::Project slim, stubby;
     for (aw::Project* p : {&slim, &stubby}) {
         aw::Part& w = p->parts.front();
@@ -427,7 +474,7 @@ TEST_CASE("A long slim wing has a better lift / drag than a stubby one", "[templ
 }
 
 TEST_CASE("Stretching a design scales it along each direction", "[scale]") {
-    aw::Project p;  // tapered wing, flat for an exact check
+    aw::Project p;  // a flat wing, so it can be checked exactly
     aw::Part& w = p.parts.front();
     w.wing.dihedral = 0.0;
     w.wing.twist = 0.0;
@@ -480,7 +527,7 @@ TEST_CASE("A body is a closed shape with outward normals", "[body]") {
     const glm::dvec3 nose(1.0, 0.5, -0.2);
     const aw::Mesh m = aw::buildBodyMesh(b, nose);
     REQUIRE_FALSE(m.indices.empty());
-    // Normals point away from the body's axis.
+    // The skin faces outwards.
     int outward = 0, total = 0;
     for (std::size_t i = 0; i < m.positions.size(); ++i) {
         const glm::dvec3 p(m.positions[i]);
@@ -501,15 +548,14 @@ TEST_CASE("A body is a closed shape with outward normals", "[body]") {
     CHECK(hi.x - lo.x == Approx(2.0).epsilon(1e-6));
     CHECK(hi.y - lo.y == Approx(0.3).epsilon(0.01));
     CHECK(hi.z - lo.z == Approx(0.4).epsilon(0.02));
-    // Wetted area: between a cylinder's and a little less (nose and tail taper).
+    // Its skin is a little less than a tube's, because the nose and tail get narrower.
     const double cylinder = 3.14159265 * 0.35 * 2.0;
     CHECK(aw::bodyWettedArea(b) < cylinder);
     CHECK(aw::bodyWettedArea(b) > 0.6 * cylinder);
 }
 
 TEST_CASE("Body drag is about right and behaves", "[body][regression]") {
-    // A single-aisle airliner body at 70 m/s, sea level: published fuselage drag is
-    // about CD 0.008 on a 122.6 m^2 wing, i.e. close to 3 kN.
+    // An airliner's body at 70 m/s at sea level has a drag of about 3 kN, from published numbers.
     aw::Project p = aw::makeDesign(-2);
     aw::Part body;
     body.kind = aw::PartKind::Body;
@@ -529,7 +575,7 @@ TEST_CASE("Body drag is about right and behaves", "[body][regression]") {
     CHECK(r.drag < 4000.0);
     CHECK(r.bodyDrag == Approx(r.drag));
     CHECK(std::abs(r.lift) < 1.0);
-    // More drag at an angle; more drag with a blunt tail end.
+    // More drag when tilted, and with a blunt tail.
     p.conditions.angleOfAttack = 8.0;
     CHECK(forcesOf(p).drag > 1.2 * r.drag);
     p.conditions.angleOfAttack = 0.0;
@@ -561,9 +607,9 @@ TEST_CASE("Airframe templates take a wing and fly", "[body][templates]") {
         REQUIRE(back.firstBody());
         CHECK(back.firstBody()->body.length == Approx(body->body.length));
         CHECK(back.firstBody()->body.tailUp == Approx(body->body.tailUp));
-        // Add the suggested wing: it sits on the body and the plane makes lift with a sensible L/D.
+        // Add the wing that suits it: it sits on the body, and the plane lifts well for its drag.
         p.parts.push_back(aw::makeWingFor(p)); aw::updateMass(p);
-        body = p.firstBody();  // adding a part can move the others in memory
+        body = p.firstBody();  // adding a part can move the others in memory, so find it again
         const aw::Part& wing = p.parts.back();
         CHECK(wing.position.x > body->position.x);
         CHECK(wing.position.x < body->position.x + 0.6 * body->body.length);
@@ -573,7 +619,7 @@ TEST_CASE("Airframe templates take a wing and fly", "[body][templates]") {
         CHECK(r.lift / r.drag > 6.0);
         CHECK(r.lift / r.drag < 40.0);
         CHECK(r.bodyDrag > 0.0);
-        // Strips name real parts, never the body.
+        // The strips belong to real parts, never the body.
         for (const auto& st : r.strips) {
             REQUIRE(st.surface >= 0);
             REQUIRE(st.surface < static_cast<int>(p.parts.size()));
@@ -625,7 +671,7 @@ int templateNamed(const char* name) {
     return -100;
 }
 
-// A body template with its suggested wing, and its flight numbers at the template's speed.
+// A body with the wing that suits it, and its flight numbers at its own speed.
 aw::FlightNumbers flyTemplate(const char* name, aw::Project* out = nullptr) {
     aw::Project p = aw::makeDesign(templateNamed(name));
     p.parts.push_back(aw::makeWingFor(p)); aw::updateMass(p);
@@ -647,7 +693,7 @@ TEST_CASE("Propeller and jet thrust", "[engine]") {
     const double still = aw::engineThrust(prop, 0.0, 1.225);
     CHECK(still > 2500.0);
     CHECK(still < 4500.0);
-    // Faster = less thrust; at cruise it's close to efficiency x power / speed.
+    // Faster means less thrust.
     const double at60 = aw::engineThrust(prop, 60.0, 1.225);
     CHECK(at60 < still);
     CHECK(at60 == Approx(0.8 * 120000.0 / 60.0).epsilon(0.15));
@@ -657,10 +703,10 @@ TEST_CASE("Propeller and jet thrust", "[engine]") {
     jet.type = aw::EngineType::Jet;
     jet.thrust = 120000.0;
     CHECK(aw::engineThrust(jet, 0.0, 1.225) == Approx(120000.0));
-    CHECK(aw::engineThrust(jet, 100.0, 1.225) > 0.75 * 120000.0);  // a big-fan jet loses some thrust with speed
+    CHECK(aw::engineThrust(jet, 100.0, 1.225) > 0.75 * 120000.0);  // a jet loses some thrust with speed
     CHECK(aw::engineThrust(jet, 100.0, 1.225) < 0.90 * 120000.0);
     CHECK(aw::engineThrust(jet, 0.0, 0.4) < 0.5 * 120000.0);  // ~11 km up
-    // A mirrored engine counts twice, and engines save and open.
+    // An engine with a twin counts twice, and engines can be saved and opened.
     aw::Project p = aw::makeDesign(templateNamed("Airliner"));
     CHECK(aw::engineCount(p) == 2);
     CHECK(aw::totalThrust(p, 0.0, 1.225) == Approx(240000.0));
@@ -748,7 +794,7 @@ TEST_CASE("Every airframe template flies like a real plane", "[templates][regres
         REQUIRE(f.ok);
         ++checked;
         CHECK(p.conditions.airspeed > 1.1 * f.stallSpeed);  // it starts fast enough to fly
-        // Everything: a stall speed a real plane could have, and engines that can keep it up.
+        // Every preset: a stall speed a real plane could have, and engines that can keep it up.
         CHECK(f.stallSpeed > 5.0);
         CHECK(f.stallSpeed < 75.0);
         if (f.hasEngines) {
@@ -772,19 +818,18 @@ TEST_CASE("Every airframe template flies like a real plane", "[templates][regres
 
 namespace {
 
-// Checks every fourth template from `first`, so the four tests can run side by side.
+// Every fourth preset from `first`, so four tests can run at the same time.
 void checkGolden(std::size_t first) {
-    // Every template (planes with their suggested wing) at its own starting
-    // conditions, as worked out on 2026-12-22. A change of more than 1% means
-    // the physics changed: if that was on purpose, check the tests against real
-    // data above, then update these (a failure prints the new line to paste).
-    // These hold the numbers still; they don't prove them right. Known: whole
-    // planes' clMax includes lift from the body and an untrimmed tail, and
-    // the flying wing's is per area of its middle piece only.
+    // Every preset at its own settings, as worked out on 2026-12-29. If a number changes by more
+    // than 1%, the physics has changed. If that was on purpose, check the tests against real data
+    // first, and then update these (a failure prints the new line).
+    // These only keep the numbers from changing. They don't prove them right. The most lift of
+    // whole planes includes the body and tail, and the flying wing's is measured by its middle
+    // piece only.
     struct Golden {
         const char* name;
         double lift, drag, inducedDrag;  // [N]
-        double clMax;                    // the most lift it can make, as a coefficient
+        double clMax;                    // the most lift, as a coefficient
     };
     static const Golden kGolden[] = {
         {"Tapered wing", 23.271348, 1.104424, 0.4965939, 1.1923},
@@ -793,24 +838,24 @@ void checkGolden(std::size_t first) {
         {"Swept wing", 29.664557, 1.442538, 0.5242436, 1.1039},
         {"Delta wing", 19.131194, 1.308616, 0.485927, 0.71556},
         {"Stubby wing", 11.717334, 0.802222, 0.438306, 1.1471},
-        {"Airliner", 215503.67, 14570.13, 2676.685, 1.8313},
-        {"Wide-body airliner", 792646.46, 49271.25, 9866.947, 1.6672},
-        {"Regional jet", 121101.28, 7436.88, 1628.704, 1.7808},
-        {"Business jet", 35267.743, 2397.618, 503.9631, 1.8878},
-        {"Cargo plane", 230841.09, 10390.77, 3292.511, 1.9496},
-        {"Light plane, high wing", 12786.737, 795.4439, 214.8667, 1.7891},
-        {"Light plane, low wing", 10253.614, 636.5073, 152.2375, 1.7948},
-        {"Aerobatic plane", 8723.6988, 653.6075, 140.8183, 1.8132},
-        {"Glider", 2222.4426, 71.82529, 18.33819, 1.5056},
-        {"Drone", 157.21127, 8.274241, 2.118776, 1.4783},
-        {"RC model", 16.526678, 1.251274, 0.3020677, 1.2742},
+        {"Airliner", 216440.96, 15122.97, 3236.537, 1.8305},
+        {"Wide-body airliner", 796793.04, 51388.17, 11997.75, 1.6633},
+        {"Regional jet", 121826.07, 7845.5, 2031.2, 1.7737},
+        {"Business jet", 35476.752, 2536.439, 642.3824, 1.8899},
+        {"Cargo plane", 231021.98, 10523.21, 3421.027, 1.9512},
+        {"Light plane, high wing", 12794.301, 804.5455, 227.3439, 1.7795},
+        {"Light plane, low wing", 10275.694, 671.3477, 188.5174, 1.7914},
+        {"Aerobatic plane", 8757.3309, 704.816, 192.8069, 1.8091},
+        {"Glider", 2222.7955, 72.12057, 18.71794, 1.5056},
+        {"Drone", 157.44393, 8.422806, 2.306714, 1.4768},
+        {"RC model", 16.546845, 1.268266, 0.322632, 1.2737},
         {"Flying wing", 19.824021, 1.104767, 0.3697087, 2.452},
         {"High-lift wing", 16.807544, 0.9067215, 0.5237209, 1.2254},
         {"Aerobatic wing", 17.062784, 0.9542024, 0.3029104, 1.0636},
-        {"Turboprop airliner", 89990.965, 4351.745, 1117.418, 1.9022},
-        {"Twin light plane", 14937.641, 852.1668, 220.3717, 1.7809},
-        {"Jet trainer", 32525.613, 2420.703, 457.5172, 1.6822},
-        {"Long-endurance drone", 9691.1729, 319.4972, 82.8112, 1.6395},
+        {"Turboprop airliner", 90082.661, 4389.983, 1155.287, 1.8965},
+        {"Twin light plane", 14969.476, 900.6253, 272.0004, 1.7803},
+        {"Jet trainer", 32731.649, 2708.138, 745.5578, 1.6823},
+        {"Long-endurance drone", 9695.3189, 320.6241, 84.34819, 1.6392},
     };
     for (std::size_t i = first; i < aw::designTemplates().size(); i += 4) {
         const aw::DesignTemplate& t = aw::designTemplates()[i];
@@ -828,7 +873,7 @@ void checkGolden(std::size_t first) {
         CHECK(f.ok);
         CHECK(polar.ok);
         const auto g = std::find_if(std::begin(kGolden), std::end(kGolden), [&](const Golden& e) { return std::string(e.name) == t.name; });
-        CHECK(g != std::end(kGolden));  // a new template needs its line here
+        CHECK(g != std::end(kGolden));  // a new preset needs a line here
         if (g == std::end(kGolden)) continue;
         CHECK(f.lift == Approx(g->lift).epsilon(0.01));
         CHECK(f.drag == Approx(g->drag).epsilon(0.01));

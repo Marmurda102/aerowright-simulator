@@ -1,12 +1,10 @@
 #pragma once
-// Everything a particle wind tunnel run needs before it starts: grid size,
-// what happens at each edge, which cells are solid, and where exactly the
-// solid surface cuts each link between a fluid cell and a solid one.
-// The CPU solver (LbmCpu) and the GPU solver read the same LbmDomain.
+// Everything live air needs before it starts: the size of the grid, what happens at its edges,
+// which cells are solid, and exactly where the surface runs between two cells. The processor and
+// the graphics card use the same one.
 //
-// Lattice units: cell (x, y, z) sits at position (x, y, z), cells are 1 apart,
-// one time step is 1. Walls at a domain edge sit half a cell outside the last
-// row (y = -0.5 and y = ny - 0.5).
+// On the grid, cells are 1 apart and a step takes a time of 1. The tunnel's walls are half a cell
+// outside the last row.
 
 #include <cstdint>
 #include <functional>
@@ -19,16 +17,15 @@
 
 namespace aw::lbm {
 
-enum class EdgeX { Periodic, InletOutlet };  // x: wraps around, or air comes in at x = 0 and leaves at x = nx-1
-// y and z: wraps around, a no-slip wall, or (y only) a mirror: a slip wall
-// halfway past the edge cells, so a tunnel can hold half of a symmetric shape.
+enum class EdgeX { Periodic, InletOutlet };  // the two ends are joined, or air comes in at one end and leaves at the other
+// The sides are joined, a wall, or a mirror. With a mirror, half a plane is enough.
 enum class Edge { Periodic, Wall, Mirror };
 
 enum CellType : std::uint8_t {
     kFluid = 0,
     kSolid = 1,
-    kInlet = 2,   // x = 0 with EdgeX::InletOutlet: velocity set from the inlet profile
-    kOutlet = 3,  // x = nx-1 with EdgeX::InletOutlet: pressure held at the reference value
+    kInlet = 2,   // the first column: the speed is set
+    kOutlet = 3,  // the last column: the pressure is set
 };
 
 struct LbmConfig {
@@ -36,42 +33,37 @@ struct LbmConfig {
     EdgeX edgeX = EdgeX::Periodic;
     Edge edgeY = Edge::Wall;
     Edge edgeZ = Edge::Periodic;
-    double tau = 0.8;            // relaxation time; viscosity nu = (tau - 1/2) / 3
-    double magic = 3.0 / 16.0;   // TRT "magic" number; 3/16 puts flat walls exactly halfway
-    double smagorinsky = 0.0;    // Smagorinsky constant Cs for the turbulence model (0 = off)
-    // Before colliding, keep only the stress part of what is out of balance
-    // (regularized collision, Latt & Chopard 2006). In thin air (tau near 1/2)
-    // the rest is grid-sized noise that stepped walls feed until the run breaks.
+    double tau = 0.8;            // how slowly the air settles, which sets how sticky it is: viscosity = (tau - 1/2) / 3
+    double magic = 3.0 / 16.0;   // 3/16 puts flat walls exactly halfway between two cells
+    double smagorinsky = 0.0;    // how strong the turbulence is (0 = off)
+    // Clean out noise before the air mixes. In thin air (tau near 1/2) it would build up until the
+    // run breaks down. (regularized collision, Latt and Chopard 2006)
     bool regularize = false;
-    glm::dvec3 bodyForce{0.0};   // force per unit volume on the air, lattice units (drives test channels)
-    // Sponge before the outlet: over the last `spongeCells` columns the base
-    // relaxation time rises smoothly to `spongeTau`, so vortices fade before
-    // they reach the outlet (where backflow would make the run unstable).
+    glm::dvec3 bodyForce{0.0};   // a steady push on all the air, used in tests
+    // A calm zone before the way out: over the last `spongeCells` columns the air gets thicker, up
+    // to `spongeTau`. Swirls fade there, instead of coming back in and breaking the run.
     int spongeCells = 0;
     double spongeTau = 1.0;
-    // Same at the inlet: the first `inletSpongeCells` columns get thicker air
-    // (up to spongeTau at x = 0). The incoming flow is uniform there, so it is
-    // unchanged; it stops the inlet rule amplifying noise when tau is near 1/2.
+    // The same at the way in. The air is even there, so it isn't changed. This only keeps noise
+    // from growing.
     int inletSpongeCells = 0;
-    // Absorbing layer in both sponge zones: after colliding, the air is pulled
-    // toward still-pressure air moving at `spongeVelocity` (times the inlet
-    // scale) by up to this fraction per step (rising as s^2 into the zone).
-    // Soaks up sound waves of any length, so the tunnel doesn't ring.
+    // Soaks up sound waves in both calm zones, so the tunnel doesn't ring like a bell. In every
+    // step, the air is pulled this much towards calm air moving at `spongeVelocity`.
     double absorb = 0.0;
     glm::dvec3 spongeVelocity{0.0};
 };
 
-// A solid shape in lattice coordinates.
+// A solid shape on the grid.
 class LbmShape {
 public:
     virtual ~LbmShape() = default;
     [[nodiscard]] virtual bool inside(const glm::dvec3& p) const = 0;
-    // Fraction t in (0, 1] along a -> b where the segment first enters the
-    // shape, or a negative number if it doesn't. `a` is outside.
+    // How far along the line from a to b it first meets the shape (0 to 1), or below 0 if it
+    // misses. `a` is outside.
     [[nodiscard]] virtual double entry(const glm::dvec3& a, const glm::dvec3& b) const = 0;
 };
 
-// Circular cylinder along z (infinite length).
+// A round cylinder that never ends, along z.
 class CylinderZ final : public LbmShape {
 public:
     CylinderZ(double cx, double cy, double radius) : cx_(cx), cy_(cy), r_(radius) {}
@@ -82,7 +74,7 @@ private:
     double cx_, cy_, r_;
 };
 
-// Everything on one side of a plane: points with dot(normal, p) < offset.
+// Everything on one side of a flat surface.
 class HalfSpace final : public LbmShape {
 public:
     HalfSpace(const glm::dvec3& normal, double offset) : n_(normal), d_(offset) {}
@@ -108,33 +100,28 @@ public:
                static_cast<std::size_t>(config_.nx) * (static_cast<std::size_t>(y) + static_cast<std::size_t>(config_.ny) * z);
     }
 
-    // Marks every fluid cell whose centre is inside the shape as solid. The
-    // surface links are worked out in finalize().
+    // Makes every cell inside the shape solid. finalize() then works out where the surface runs.
     void addShape(std::shared_ptr<const LbmShape> shape);
 
-    // Inlet velocity (lattice units) at each inlet cell, from its (y, z).
+    // The speed of the air coming in, for each cell at the way in.
     void setInletProfile(const std::function<glm::dvec3(double y, double z)>& profile);
-    // Starting velocity everywhere (default: still air). Density starts at 1.
-    // Both functions are called straight away, not kept.
+    // The speed of the air at the start (default: still).
     void setInitialVelocity(const std::function<glm::dvec3(double x, double y, double z)>& velocity);
 
-    // Works out the surface links. Call once after the last addShape.
+    // Works out where the surfaces run. Call it once, after the last shape.
     void finalize();
 
-    // Data for the solvers.
+    // For the solvers.
     [[nodiscard]] const std::vector<std::uint8_t>& flags() const { return flags_; }
-    // Per cell: -1, or the row in linkQ() / the solver's force list for a
-    // fluid cell that touches a solid shape.
+    // For each cell: its row in linkQ(), or -1 if it doesn't touch a shape.
     [[nodiscard]] const std::vector<std::int32_t>& boundaryIndex() const { return boundaryIndex_; }
-    // 19 numbers per boundary cell. linkQ[b*19 + i] is the fraction of the way
-    // from the cell to its neighbour at (cell - c_i) where the surface is, for
-    // a neighbour that is solid; -1 otherwise.
+    // 19 for each cell at a surface: how far away the surface is in each direction (0 to 1), or -1
+    // if there is none.
     [[nodiscard]] const std::vector<float>& linkQ() const { return linkQ_; }
     [[nodiscard]] std::size_t boundaryCellCount() const { return linkQ_.size() / 19; }
-    // 3 numbers per (y, z): inlet velocity at x = 0.
+    // 3 for each cell at the way in: the speed there.
     [[nodiscard]] const std::vector<float>& inletVelocity() const { return inletVelocity_; }
-    // Starting distributions, stored as their difference from still air at
-    // density 1 (f_i - w_i) for precision. Layout: [i * cells + cell].
+    // The air at the start, saved as its difference from still air because that is more exact.
     [[nodiscard]] std::vector<float> initialDistributions() const;
 
 private:
@@ -144,12 +131,11 @@ private:
     std::vector<float> linkQ_;
     std::vector<float> inletVelocity_;
     std::vector<std::shared_ptr<const LbmShape>> shapes_;
-    std::vector<float> initialVelocity_;  // 3 per cell, empty = still air
+    std::vector<float> initialVelocity_;  // 3 for each cell, empty = still air
     bool finalized_ = false;
 };
 
-// Equilibrium distribution, stored as f_eq - w (see initialDistributions).
-// rho1 = density - 1.
+// What the air settles towards at this density and speed, saved as its difference from still air.
 inline float equilibriumShifted(int i, float rho1, float ux, float uy, float uz) {
     const float cu = static_cast<float>(kCx[i]) * ux + static_cast<float>(kCy[i]) * uy + static_cast<float>(kCz[i]) * uz;
     const float uu = ux * ux + uy * uy + uz * uz;

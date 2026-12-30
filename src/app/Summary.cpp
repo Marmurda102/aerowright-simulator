@@ -67,7 +67,8 @@ std::string describeNow(const Project& project, const aero::AeroResult& r, const
     return std::string(share < 1.0 ? "Lift is below" : "Lift is above") + " the weight. Level flight is at " + fmt("%.1f°", flight->angleNeeded) + " pitch.";
 }
 
-// Lift this far below its highest by the end of a pitch test: the peak was a real one, not a ripple.
+// The lift has to drop this far by the end of the test before it counts as a real stall, and not a
+// small dip.
 constexpr double kPastPeak = 0.985;
 
 std::string describeCurve(const Project& project, const TunnelTest& test, const DisplayUnits& units) {

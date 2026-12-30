@@ -1,7 +1,6 @@
 #pragma once
-// App settings, kept in saves\Settings\settings.json (the window layout
-// sits next to it in layout.ini). Nothing here belongs to a design: designs
-// live in .awproj files.
+// The app's settings, in saves\Settings\settings.json. The window layout is next to it, in
+// layout.ini. Designs have their own files.
 
 #include <filesystem>
 #include <string>
@@ -16,6 +15,9 @@ struct PanelVisibility {
     bool properties = true;
     bool viewport = true;
     bool graphs = true;
+    bool balance = true;
+    bool envelope = true;
+    bool structure = true;
     bool span = false;  // these four open from the View menu
     bool results = false;
     bool plots = false;
@@ -34,7 +36,7 @@ struct Settings {
     bool tutorialSeen = false;    // the tutorial was offered once
 };
 
-// Defaults for anything missing; a damaged file gives all defaults.
+// Missing values get their normal setting. A damaged file gives all normal settings.
 Settings loadSettings(const std::filesystem::path& file);
 bool saveSettings(const std::filesystem::path& file, const Settings& settings, std::string& error);
 

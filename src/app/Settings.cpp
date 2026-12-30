@@ -12,7 +12,7 @@ namespace {
 
 using nlohmann::json;
 
-constexpr int kSettingsVersion = 4;  // 2: the light theme became the default (2026-12-21); 3 and 4: new layouts (2026-12-22)
+constexpr int kSettingsVersion = 4;  // goes up when the normal theme or layout changes
 
 std::string toUtf8(const std::filesystem::path& p) {
     const auto u8 = p.u8string();
@@ -54,8 +54,8 @@ Settings loadSettings(const std::filesystem::path& file) {
     const json doc = json::parse(*text, nullptr, /*allow_exceptions=*/false);
     if (!doc.is_object()) return s;
 
-    // Version 1 saved "dark" whether or not anyone had picked it, so those start
-    // light once; a theme picked since then is kept.
+    // Version 1 always saved "dark", even if nobody had picked it. Those start in the light theme
+    // once.
     int version = 1;
     read(doc, "settingsVersion", version);
     std::string theme = "light";
@@ -76,6 +76,9 @@ Settings loadSettings(const std::filesystem::path& file) {
         read(*it, "properties", s.panels.properties);
         read(*it, "viewport", s.panels.viewport);
         read(*it, "graphs", s.panels.graphs);
+        read(*it, "balance", s.panels.balance);
+        read(*it, "envelope", s.panels.envelope);
+        read(*it, "structure", s.panels.structure);
         read(*it, "span", s.panels.span);
         read(*it, "results", s.panels.results);
         read(*it, "plots", s.panels.plots);
@@ -105,6 +108,9 @@ bool saveSettings(const std::filesystem::path& file, const Settings& s, std::str
           {"properties", s.panels.properties},
           {"viewport", s.panels.viewport},
           {"graphs", s.panels.graphs},
+          {"balance", s.panels.balance},
+          {"envelope", s.panels.envelope},
+          {"structure", s.panels.structure},
           {"span", s.panels.span},
           {"results", s.panels.results},
           {"plots", s.panels.plots},

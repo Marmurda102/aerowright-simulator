@@ -15,7 +15,7 @@ constexpr std::size_t kMaxHistory = 30;
 struct Axes {
     glm::vec3 forward, right, up;
 };
-// From the angles directly, so straight down (pitch 90) works too.
+// Worked out from the angles, so looking straight down works too.
 Axes axesOf(float yawDeg, float pitchDeg) {
     const float y = glm::radians(yawDeg), p = glm::radians(pitchDeg);
     const glm::vec3 forward(std::cos(p) * std::cos(y), std::cos(p) * std::sin(y), -std::sin(p));
@@ -24,7 +24,7 @@ Axes axesOf(float yawDeg, float pitchDeg) {
 }
 
 float fitDistance(float radius, float fovY) {
-    // A bounding sphere is loose for long, flat shapes like wings, so frame a bit tighter.
+    // A wing is long and flat and leaves a lot of room around it, so go a bit closer.
     return std::max(radius, 0.01f) / std::sin(glm::radians(fovY) * 0.5f) * 0.8f;
 }
 
@@ -48,7 +48,7 @@ glm::mat4 OrbitCamera::view() const {
 glm::mat4 OrbitCamera::projection(float aspect) const {
     aspect = std::max(aspect, 0.01f);
     if (!perspective) {
-        // As big on screen as the perspective view shows things at the target.
+        // Things look as big as they do in the view with depth.
         const float h = distance * std::tan(glm::radians(fovY) * 0.5f), depth = distance * 6.0f + 10.0f;
         return glm::ortho(-h * aspect, h * aspect, -h, h, -depth, depth);
     }
@@ -72,7 +72,7 @@ void OrbitCamera::pan(float dxPixels, float dyPixels, float viewportHeightPixels
 
 void OrbitCamera::zoom(float wheelSteps) {
     progress_ = 1.0f;
-    // A touchpad flick can report dozens of wheel steps at once: take at most a few a frame.
+    // A touchpad can send dozens of wheel steps at once, so only take a few in each frame.
     distance *= std::pow(0.88f, std::clamp(wheelSteps, -3.0f, 3.0f));
     keepNear();
 }

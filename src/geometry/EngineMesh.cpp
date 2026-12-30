@@ -26,11 +26,11 @@ BodyParams nacelleShape(const EngineParams& e) {
     b.height = e.diameter;
     b.tailUp = 0.0;
     if (e.type == EngineType::Propeller) {
-        b.nose = 0.25;  // the spinner
+        b.nose = 0.25;  // the pointed cone in front
         b.tail = 0.55;
         b.tailSize = 0.25;
     } else {
-        b.nose = 0.04;  // a blunt, open-looking inlet
+        b.nose = 0.04;  // a blunt front, like an open inlet
         b.tail = 0.30;
         b.tailSize = 0.60;
     }
@@ -43,14 +43,14 @@ Mesh buildEngineMesh(const EngineParams& engine, const glm::dvec3& position) {
     clampEngine(e);
     Mesh m = buildBodyMesh(nacelleShape(e), position);
     if (e.type != EngineType::Propeller) return m;
-    // Three thin blades just in front of the spinner.
+    // Three thin blades in front.
     const double r = 0.5 * e.propDiameter, hub = 0.12 * e.diameter, chord = std::max(0.06 * r, 0.01), thick = 0.25 * chord;
     const glm::dvec3 centre = position + glm::dvec3(-0.02 * e.length, 0.0, 0.0);
     for (int k = 0; k < 3; ++k) {
         const double a = 2.0 * std::numbers::pi * k / 3.0 + 0.3;
         const glm::dvec3 out(0.0, std::cos(a), std::sin(a));
         const glm::dvec3 side(0.0, -std::sin(a), std::cos(a));
-        // A flat box from the hub to the tip, its chord twisted towards the air.
+        // One blade: a flat box, turned a little towards the air.
         const glm::dvec3 c0 = centre + hub * out, c1 = centre + r * out;
         const glm::dvec3 w = 0.5 * chord * glm::normalize(side * 0.8 + glm::dvec3(0.6, 0.0, 0.0));
         const glm::dvec3 t = glm::dvec3(0.5 * thick, 0.0, 0.0);

@@ -12,7 +12,7 @@ import re
 
 WEBSITE = pathlib.Path(__file__).resolve().parent.parent / "website"
 DOWNLOADS = WEBSITE / "downloads"
-PAGES = [("index.html", "Home"), ("download.html", "Download"), ("documentation.html", "Documentation"),
+PAGES = [("index.html", "Home"), ("download.html", "Download"), ("handbook.html", "Handbook"), ("documentation.html", "Documentation"),
          ("validation.html", "Validation"), ("about.html", "About")]
 LEGAL = [("privacy.html", "Privacy Policy"), ("terms.html", "Terms of Use")]
 
@@ -26,7 +26,7 @@ def footer():
         return "<ul>" + "".join(f'<li><a href="{to}">{name}</a></li>' for to, name in items) + "</ul>"
 
     return ('<footer><div class="in">'
-            '<a class="name" href="index.html"><img src="images/logo.svg" alt="Aerowright" width="207" height="38"></a>'
+            '<a class="name" href="index.html"><img src="images/logo.svg" alt="Aerowright" width="246" height="38"></a>'
             '<p class="copyright">© 2026 <br>Marsaad Khan</p>'
             f'<nav>{links(PAGES)}{links(LEGAL)}</nav></div></footer>')
 
