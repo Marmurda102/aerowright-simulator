@@ -2,7 +2,7 @@
 
 Wind tunnel simulator for airfoils and airframes. For Windows, written in C++20 with OpenGL 4.6.
 
-[Download](https://aerowright.dev/download) · [Documentation](https://aerowright.dev/documentation) · [Validation](https://aerowright.dev/validation)
+[Download](https://aerowright.dev/download) · [Handbook](https://aerowright.dev/handbook) · [Documentation](https://aerowright.dev/documentation) · [Validation](https://aerowright.dev/validation)
 
 ![A light plane in the wind tunnel, with its lift and drag graphs](website/images/tunnel.webp)
 
