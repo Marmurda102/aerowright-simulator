@@ -123,6 +123,9 @@ third_party/      generated OpenGL loader (glad)
 
 MIT, see [LICENSE](LICENSE). Free to use, change and share.
 
+The Aerowright name and logo are not part of the license. They belong to Marsaad Khan: do not use them for
+another product, or to suggest that Aerowright is behind it.
+
 The files `tests/data/naca2415_uiuc*.csv` are not covered by it. They were produced under the UIUC Low-Speed
 Airfoil Test program (M. Selig, University of Illinois) and have their own license, in `tests/data/uiuc`.
 The website's font, Source Sans 3, has its license in `website/fonts`.
