@@ -22,5 +22,5 @@ void main() {
     if (cover <= 0.0) discard;
     // The same colours as lineColour in src/ui/Panels.cpp.
     vec3 tint = mix(vec3(0.84, 0.86, 0.88), vTint < 0.0 ? vec3(0.16, 0.48, 1.0) : vec3(1.0, 0.40, 0.05), min(abs(vTint), 1.0));
-    fragColor = vec4(mix(tint, vec3(1.0), 0.55 * dotHere), cover);
+    fragColor = vec4(mix(tint, vec3(1.0), 0.70 * dotHere), cover);
 }

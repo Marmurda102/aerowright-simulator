@@ -2484,7 +2484,7 @@ void drawSectionPicture(AppContext& ctx, const SectionPicture& pic, ImVec2 lo, I
     if (ctx.project.tunnel.lines) {
         // Dark lines, with small light dots that ride along them.
         static float phase = 0.0f;  // how far the wind has gone [px]
-        const float spacing = 150.0f * s;
+        const float spacing = 210.0f * s;
         phase = std::fmod(phase + ctx.motionDt * dotPace(ctx, ctx.project.conditions.airspeed) * s, spacing);
         const std::vector<ImU32> dark{IM_COL32(8, 10, 16, 105)};
         // No dots in the dead air: the wind doesn't go through it.
@@ -2511,7 +2511,7 @@ void drawSectionPicture(AppContext& ctx, const SectionPicture& pic, ImVec2 lo, I
                 for (; next < time[k]; next += every) {
                     const float f = (next - time[k - 1]) / std::max(time[k] - time[k - 1], 1e-9f);
                     const ImVec2 at(pts[k - 1].x + (pts[k].x - pts[k - 1].x) * f, pts[k - 1].y + (pts[k].y - pts[k - 1].y) * f);
-                    if (!inDeadAir(at)) dl->AddCircleFilled(at, 1.35f * s, IM_COL32(255, 255, 255, 200), 10);
+                    if (!inDeadAir(at)) dl->AddCircleFilled(at, 1.0f * s, IM_COL32(255, 255, 255, 215), 10);
                 }
             }
         }
@@ -2790,7 +2790,7 @@ void drawAirframe3d(AppContext& ctx, const glm::dvec3& pivot, double alphaDeg, d
 
     // Send the lines to the graphics card when they change. The dots on them move faster in a
     // faster wind.
-    const float spacing = 0.40f * reach;
+    const float spacing = 0.60f * reach;
     static std::string sentKey;
     static float sentSpacing = 0.0f;
     static LineMap colours;
@@ -2820,7 +2820,7 @@ void drawAirframe3d(AppContext& ctx, const glm::dvec3& pivot, double alphaDeg, d
         picture.setAirLines(pieces);
     }
     static float phase = 0.0f;  // as a share of the spacing
-    phase = std::fmod(phase + ctx.motionDt * dotPace(ctx, speed) / 140.0f, 1.0f);
+    phase = std::fmod(phase + ctx.motionDt * dotPace(ctx, speed) / 210.0f, 1.0f);
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->PushClipRect(origin, end, true);
@@ -2834,7 +2834,7 @@ void drawAirframe3d(AppContext& ctx, const glm::dvec3& pivot, double alphaDeg, d
     const ImVec2 fb = io.DisplayFramebufferScale;
     ModelPicture::AirDots air;
     air.lineWidth = 1.2f * s * fb.x;
-    air.dotSize = 2.8f * s * fb.x;
+    air.dotSize = 2.1f * s * fb.x;
     air.spacing = spacing;
     air.phase = phase * spacing;
     air.distance = cam.distance;
@@ -3037,7 +3037,7 @@ void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double al
     // The dots move in slow motion, and faster in a faster wind, so you can see a speed test speed
     // up.
     static double phasePx = 0.0;
-    const double spacingPx = 90.0 * s;
+    const double spacingPx = 135.0 * s;
     phasePx = std::fmod(phasePx + ctx.motionDt * dotPace(ctx, speed) * s, spacingPx);
     const double spacing = spacingPx / scale, phase = phasePx / scale;  // how far the wind goes in that time [m]
     // The colour scale goes from the slowest to the fastest air on these lines.
@@ -3076,8 +3076,8 @@ void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double al
                 const double t0 = line.time[k - 1], t1 = line.time[k];
                 for (double t = offset + std::ceil((t0 - offset) / spacing) * spacing; t < t1; t += spacing) {
                     const float f = static_cast<float>((t - t0) / std::max(t1 - t0, 1e-12));
-                    dl->AddCircleFilled(ImVec2(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f), 1.35f * s,
-                                        lineColour(colours(speedHere), 1.0f, 0.60f), 10);
+                    dl->AddCircleFilled(ImVec2(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f), 1.0f * s,
+                                        lineColour(colours(speedHere), 1.0f, 0.70f), 10);
                 }
             }
         }
