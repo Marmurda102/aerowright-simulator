@@ -15,16 +15,13 @@
   <img src="website/images/flying-wing.webp" alt="Surface pressure and streamlines on a flying wing" width="100%">
 </p>
 
-Aerowright is a free Windows program for designing a wing or a whole airplane and testing it in a wind tunnel.
-The colors above are the air pressure on a flying wing, and the lines are the air going past it.
+Design a wing or a whole airplane and test it in a wind tunnel. Free for Windows.
 
 <img src="website/images/tunnel.webp" align="right" width="54%" alt="A light plane in the wind tunnel, with its lift and drag graphs">
 
 ### Wind tunnel
 
-Set the airspeed, pitch and altitude, and the lift, drag and stall follow along.
-
-The mass and engines count too, so you also get the stall speed, top speed and climb.
+Set the airspeed, pitch and altitude, and see the lift, drag and stall.
 
 <br clear="both">
 <br>
@@ -33,9 +30,7 @@ The mass and engines count too, so you also get the stall speed, top speed and c
 
 ### Airfoils
 
-You can test just the cross-section of a wing.
-
-This one is a NACA 2412, tilting from 0° to 20°. The dark patch at the back is where the air stops following the wing.
+A NACA 2412 pitching from 0° to 20°, until it stalls.
 
 <br clear="both">
 <br>
@@ -44,9 +39,7 @@ This one is a NACA 2412, tilting from 0° to 20°. The dark patch at the back is
 
 ### 3D editor
 
-Pick one of the 24 example designs or start empty.
-
-Drag the wings, tails, bodies and engines around, or type in the sizes.
+Start from one of 24 example designs, or from nothing.
 
 <br clear="both">
 <br>
@@ -55,7 +48,7 @@ Drag the wings, tails, bodies and engines around, or type in the sizes.
 
 ### Wing bending
 
-Shows how far the wing bends, where the stress is, and how many g it takes before it breaks.
+How far the wing bends, and how many g it takes to break it.
 
 <br clear="both">
 <br>
@@ -64,7 +57,7 @@ Shows how far the wing bends, where the stress is, and how many g it takes befor
 
 ### Live air
 
-Watch the air move past the wing and the wake form behind it.
+Watch the wake form behind a wing.
 
 <br clear="both">
 <br>
@@ -73,15 +66,13 @@ Watch the air move past the wing and the wake form behind it.
 
 <a href="https://aerowright.dev/validation"><img src="website/images/graphs/tapered-wing-lift.png" align="right" width="46%" alt="Measured and calculated lift of a tapered wing"></a>
 
-The results are compared with published wind tunnel tests, most of them by NASA and NACA.
-
-The [validation page](https://aerowright.dev/validation) has every graph, including the ones that are further off.
+Compared with published wind tunnel tests, most of them by NASA and NACA. See the [validation page](https://aerowright.dev/validation).
 
 <br clear="both">
 
 ## How it works
 
-It's written in C++20 and drawn with OpenGL 4.6. The solvers are written from scratch and are all in this repository.
+Written in C++20 and OpenGL 4.6.
 
 | Part | Method |
 |---|---|
@@ -92,7 +83,7 @@ It's written in C++20 and drawn with OpenGL 4.6. The solvers are written from sc
 
 ## Build it yourself
 
-You need CMake 3.25 or newer, Ninja and a C++20 compiler (tested with MinGW-w64 GCC 16). CMake downloads the libraries the first time.
+You need CMake 3.25+, Ninja and a C++20 compiler.
 
 ```powershell
 cmake --preset release
@@ -100,15 +91,9 @@ cmake --build --preset release
 .\build\release\Aerowright.exe
 ```
 
-Tests, packaging, command line options and the folder layout are in [docs/BUILDING.md](docs/BUILDING.md).
+More in [docs/BUILDING.md](docs/BUILDING.md).
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Free to use, change and share.
-
-The Aerowright name and logo are not part of the license. They belong to Marsaad Khan: do not use them for
-another product, or to suggest that Aerowright is behind it.
-
-The files `tests/data/naca2415_uiuc*.csv` are not covered by it. They were produced under the UIUC Low-Speed
-Airfoil Test program (M. Selig, University of Illinois) and have their own license, in `tests/data/uiuc`.
-The website's font, Source Sans 3, has its license in `website/fonts`.
+[MIT](LICENSE), except the Aerowright name and logo, which belong to Marsaad Khan, and the
+[UIUC airfoil data](tests/data/uiuc) used in the tests, which has its own license.

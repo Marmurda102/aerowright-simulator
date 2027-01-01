@@ -372,22 +372,19 @@ void helpCard(AppContext& ctx) {
         ImGui::TextColored(ImVec4(0.55f, 0.75f, 1.0f, 1.0f), "%s", title);
     };
     section("If Aerowright closed by itself (crashed)");
-    ImGui::TextWrapped("Your design is saved in the background every %d minutes. Next time Aerowright starts it offers to bring it back: "
-                       "choose Restore.",
+    ImGui::TextWrapped("Your design is backed up every %d minutes. Open Aerowright again and choose Restore.",
                        std::max(1, ctx.settings.autosaveMinutes));
     if (ImGui::Button("Open the backups folder")) dialogs::openFolder(paths::autosaveDir());
     section("Wind tunnel slow, stuck or black");
-    ImGui::TextWrapped("The Real speed view works on any computer. Live air uses the graphics card: plug a laptop in, pick Normal detail, "
-                       "and update the graphics driver (Intel, AMD or NVIDIA website) if it stays black.");
+    ImGui::TextWrapped("Plug the laptop in, pick Normal detail, or use Real speed. If it stays black, update the graphics driver.");
     section("Windows in the wrong place or missing");
-    ImGui::TextWrapped("Put every window back where it started:");
     if (ImGui::Button("Reset the window layout")) {
         ctx.resetLayoutRequested = true;
         ctx.panels = PanelVisibility{};
         ctx.showTunnel = true;
     }
     section("Something else is wrong");
-    ImGui::TextWrapped("Copy the details of this computer and Aerowright and include them when you report the problem.");
+    ImGui::TextWrapped("Include the system info when you report it.");
     if (ImGui::Button("Copy system info")) {
         const std::string info = std::string("Aerowright ") + AEROWRIGHT_VERSION + "\nGraphics: " + ctx.glRenderer + "\nOpenGL: " + ctx.glVersion +
                                  "\nSaves: " + paths::toUtf8(paths::savesDir());
@@ -461,7 +458,7 @@ void settingsCard(AppContext& ctx) {
         ctx.themeChanged = true;
         ctx.settingsChanged = true;
     }
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Everything back to how it was the first time (recent files are kept).");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Recent files are kept.");
 }
 
 }  // namespace
@@ -479,13 +476,13 @@ void startCard(AppContext& ctx, float width) {
     if (ctx.homeStartKind < 0) {
         ImGui::TextUnformatted("What do you want to make?");
         ImGui::Spacing();
-        if (choiceRow("Airfoil", "A wing on its own, and its cross-section.", width, s)) ctx.homeStartKind = 0;
+        if (choiceRow("Airfoil", "A wing on its own.", width, s)) ctx.homeStartKind = 0;
         ImGui::Dummy(ImVec2(0.0f, 2.0f * s));
-        if (choiceRow("Airframe", "An aircraft body with its tail and engines. You add the wings.", width, s)) ctx.homeStartKind = 1;
+        if (choiceRow("Airframe", "A whole aircraft. You add the wings.", width, s)) ctx.homeStartKind = 1;
         if (!ctx.project.empty() || ctx.projectDirty) {
             ImGui::Dummy(ImVec2(0.0f, 6.0f * s));
             const std::string keep = "Keep working on \"" + ctx.project.name + "\"";
-            if (menuButton(keep.c_str(), "Back to the design you had open.", width, s)) {
+            if (menuButton(keep.c_str(), nullptr, width, s)) {
                 ctx.showHome = false;
                 ctx.homeCard = 0;
             }
@@ -495,7 +492,7 @@ void startCard(AppContext& ctx, float width) {
     const DesignKind kind = ctx.homeStartKind == 1 ? DesignKind::Airframe : DesignKind::Airfoil;
     ImGui::TextUnformatted(kind == DesignKind::Airframe ? "New airframe: start from" : "New wing: start from");
     ImGui::Spacing();
-    if (choiceRow("Nothing", kind == DesignKind::Airframe ? "An empty airframe." : "An empty design.", width, s)) {
+    if (choiceRow("Nothing", "An empty design.", width, s)) {
         startNew(ctx, kind == DesignKind::Airframe ? -2 : -1);
     }
     // The presets, grouped by type, in a list that scrolls if the window is short.
@@ -600,20 +597,20 @@ void drawHome(AppContext& ctx) {
             const float bw = menuW - 32.0f * s;
             ImGui::PushFont(ctx.fonts.ui, 16.0f);
             if (ctx.homeCard == 0) {
-                if (menuButton("Start", "Make a new wing or airframe, or keep working on this one.", bw, s)) {
+                if (menuButton("Start", nullptr, bw, s)) {
                     ctx.homeCard = 3;
                     ctx.homeStartKind = -1;
                 }
-                if (menuButton("Open a design...", "Open a saved .awproj design.", bw, s)) {
+                if (menuButton("Open a design...", nullptr, bw, s)) {
                     ctx.fileRequest = FileAction::Open;  // home closes once a design has really opened
                 }
-                if (menuButton("Tutorial", "A short tour: every window, slider and number, and how to get more lift for less drag.", bw, s)) {
+                if (menuButton("Tutorial", nullptr, bw, s)) {
                     ctx.showHome = false;
                     ctx.tutorialStep = 0;
                     ctx.tutorialFocused = -1;
                 }
-                if (menuButton("Help", "If something crashes or looks wrong.", bw, s)) ctx.homeCard = 1;
-                if (menuButton("Settings", "Colours, backups, the 3D view.", bw, s)) ctx.homeCard = 2;
+                if (menuButton("Help", nullptr, bw, s)) ctx.homeCard = 1;
+                if (menuButton("Settings", nullptr, bw, s)) ctx.homeCard = 2;
                 if (menuButton("Exit", nullptr, bw, s)) ctx.fileRequest = FileAction::Exit;
             } else {
                 ImGui::PopFont();
@@ -657,172 +654,134 @@ void drawTutorial(AppContext& ctx) {
     // Every step: which panel to show, what to point at, and the text.
     static const Step kSteps[kTutorialSteps] = {
         {nullptr, nullptr, -1, "Welcome to Aerowright",
-         "This tour shows every panel, box and number, and what each does to lift and drag. It takes a few minutes; "
-         "leave any time with Skip, and find it again under Help > Tutorial.\n\n"
-         "It works best on a plane with a wing, a body and an engine. Use the sample light plane, or your own design?",
+         "A short tour of the app. Find it again under Help > Tutorial.\n\n"
+         "Use the sample light plane, or your own design?",
          kSample},
         {kTunnelWindow, nullptr, -1, "What a wind tunnel does",
-         "Flying means moving through still air. A wind tunnel turns that round: the plane stays put and the air is blown at it. "
-         "The forces are the same either way, so you can measure how it flies without leaving the ground.\n\n"
-         "Two forces matter most:\n"
-         "- Lift: the air pushing up. It has to match the plane's weight.\n"
-         "- Drag: the air holding it back. The engine has to beat it.\n\n"
-         "The sliders at the top set the wind, the picture shows the air, and the Tests panel on the right shows how the forces change.",
+         "The plane stays still and air is blown past it.\n"
+         "- Lift pushes it up.\n"
+         "- Drag holds it back.",
          kNone},
         {kTunnelWindow, "tunnel.controls", -1, "The sliders: set the wind",
-         "These set the one situation you're looking at right now, like a photo. The picture and numbers below are for exactly these three:\n"
-         "- Airspeed: how fast the air comes at the plane.\n"
-         "- Pitch: how far the nose is tilted up into the air.\n"
-         "- Altitude: how high it's flying. Higher air is thinner.\n\n"
-         "Try it: pull Pitch up slowly. Lift grows and grows, then somewhere around 15 to 20 degrees the wing stalls: lift drops and drag shoots up. "
-         "Drag a slider, click its box to type a value, or turn the mouse wheel over it.",
+         "- Airspeed: how fast the air is.\n"
+         "- Pitch: how far the nose is tilted up.\n"
+         "- Altitude: higher air is thinner.\n\n"
+         "Drag a slider, or click its box to type a value.",
          kNone},
         {kTunnelWindow, "tunnel.views", -1, "Where to look from",
-         "- 3D: turn the plane with the mouse. One sheet of air passes over and under the wing.\n"
-         "- Left and Right side: the air going round the plane.\n"
-         "- Top and Bottom: the pressure on the wings. The top is where most of the lift comes from.\n"
-         "- Nose and Back: the air just behind the wing, turning round each tip. High-pressure air under the wing slips round the tip "
-         "to the top and keeps spinning. Those swirls cost drag, and long slim wings make weaker ones.\n"
+         "- 3D: turn the plane with the mouse.\n"
+         "- Left and Right side: the air going past.\n"
+         "- Top and Bottom: the pressure on the wings.\n"
+         "- Nose and Back: the swirls behind the wing tips.\n"
          "- Lines: shows or hides the air lines.",
          kNone},
         {kTunnelWindow, "tunnel.picture", -1, "Reading the picture",
-         "Colour is pressure: how hard the air pushes on the skin (scale at the top right, in pascals).\n"
-         "- Green: the same as the still air around. Red: pressing hard, like at the tip of the nose. Blue: suction.\n"
-         "- A wing lifts because its top is blue (sucked up) and its underside is pushed.\n"
-         "- The lines are paths the air takes. Orange: faster than the wind. Blue: slower. The dots ride along: faster wind, faster dots.\n"
-         "In Nose and Back, colour is how fast the air swirls instead.",
+         "- Plane: red is high pressure, green is normal, blue is suction.\n"
+         "- Lines: orange is faster than the wind, blue is slower.\n"
+         "- Nose and Back: the colour is how fast the air swirls.",
          kNone},
         {kTunnelWindow, "tunnel.numbers", -1, "The numbers",
-         "For the situation the sliders set.\n"
-         "- Lift: upward force. Drag: backward force.\n"
-         "- Lift / drag: how much lift you get for each bit of drag. 12-18 is good for a whole plane.\n"
-         "- Stall: how much of the wing has lost its smooth air.\n"
-         "- Stall speed, Top speed or Glide: how it flies, once the mass is set.\n"
-         "- The table has the rest: the mass it could hold up, the engines' thrust, climb and the air. Hover any name for more. "
-         "View > Results lists every value.",
+         "- Lift / drag: how efficient it is.\n"
+         "- Stall: how much of the wing has stalled.\n"
+         "- Stall speed: the slowest it can fly.\n\n"
+         "Hover any name to see what it means.",
          kNone},
         {kGraphsWindow, "graphs.plots", -1, "Tests: the graphs",
-         "Lift, drag and lift / drag, all the way from one pitch to another. The line and dots show where the sliders are now.\n"
-         "- They redraw by themselves when you change the design or the wind.\n"
-         "- Hover a graph to read any point.\n"
-         "- Change, from and to pick what they run along: Pitch, Airspeed or Altitude.\n"
-         "- The dashed line is the plane's weight: lift has to reach it to fly.\n"
-         "View > Lift along span shows which part of the wing works hardest.",
+         "How lift and drag change with pitch, airspeed or altitude.\n"
+         "- The line and dots are where the sliders are now.\n"
+         "- The dashed line is the plane's weight.\n"
+         "- Hover a graph to read a point.",
          kNone},
         {kGraphsWindow, "graphs.controls", -1, "Run test: play it in the tunnel",
-         "Run test moves the chosen slider for you, from one value to the other, so you can watch the air change as the graphs draw.\n\n"
-         "1. Set the two that stay still with the sliders in the tunnel.\n"
-         "2. Pick what to change, from and to.\n"
-         "3. Set how many seconds it takes, then Run test.\n\n"
-         "Export CSV or JSON saves the points. Each of the three answers its own question. Here they are.",
+         "1. Pick what to change, from and to.\n"
+         "2. Set how many seconds it takes.\n"
+         "3. Select Run test.\n\n"
+         "Export CSV or JSON saves the points.",
          kNone},
         {kGraphsWindow, "graphs.plots", -1, "Pitch test: when does it stall?",
-         "The nose tilts up bit by bit at one speed and height. It's the first test real wind tunnels run.\n"
-         "- Lift climbs in a straight line, bends over and peaks. Past the peak the wing has stalled: the air no longer follows its top.\n"
-         "- The top of the lift / drag graph is the most efficient pitch: the best one to cruise or glide at.\n"
-         "- Where lift crosses the dashed weight line is the pitch it needs to fly level at this speed.\n"
-         "From -4 to 22 degrees shows it all.",
+         "- Lift peaks, then the wing stalls.\n"
+         "- The top of the lift / drag graph is the most efficient pitch.\n"
+         "- It flies level where lift crosses the weight.",
          kTestPitch},
         {kGraphsWindow, "graphs.plots", -1, "Airspeed test: how fast to fly?",
-         "The wind speeds up while pitch and height stay the same.\n"
-         "- Lift and drag grow with the speed squared: twice as fast, four times as much. That's why the curves bend upwards.\n"
-         "- Where lift crosses the dashed weight line, the plane is just held up: any slower at this pitch and it sinks.\n"
-         "- Lift / drag stays nearly flat: speed changes how much force there is, not how good the shape is.\n"
-         "With more pitch, lift reaches the weight at a lower speed. That's why planes land nose up.",
+         "- Twice the speed is four times the lift and drag.\n"
+         "- Below the speed where lift crosses the weight, it sinks.",
          kTestSpeed},
         {kGraphsWindow, "graphs.plots", -1, "Altitude test: how high?",
-         "The plane climbs while speed and pitch stay the same.\n"
-         "- The air thins as it goes up: at 10,000 m about a third of the sea-level air is left. Less air, less lift and less drag.\n"
-         "- Where lift falls under the dashed weight line is as high as it can go at this speed and pitch.\n"
-         "- Lift / drag hardly changes, because both shrink together. So planes fly faster up high: the same lift, in thinner air.",
+         "- Thinner air gives less lift and less drag.\n"
+         "- Where lift drops below the weight is as high as it can go at this speed and pitch.",
          kTestAltitude},
         {kTunnelWindow, nullptr, -1, "A good order to test in",
-         "1. Set Airspeed to the speed it should cruise at, and Altitude to its height.\n"
-         "2. Run a pitch test. Note the pitch where lift crosses the weight, and where it stalls. A wide gap between them is safe.\n"
-         "3. Put the Pitch slider where lift matches the weight and read Lift / drag: that's how good the cruise is.\n"
-         "4. Set Pitch a few degrees below the stall and run an airspeed test: that's about how slowly it can land.\n"
-         "5. Change one thing about the wing and run the same test again. Change one thing at a time, or you can't tell what helped.\n\n"
-         "Export CSV keeps a test as a spreadsheet, to compare later.",
+         "1. Set the airspeed and altitude it should cruise at.\n"
+         "2. Run a pitch test. Note where lift crosses the weight, and where it stalls.\n"
+         "3. Set that pitch and read Lift / drag.\n"
+         "4. Change one thing and run it again.",
          kNone},
         {kAirframeWindow, "parts", -1, "Your design",
-         "Every part of the design. Click one to select it: its settings show in Properties.\n"
-         "- Wings, tails and fins make lift. Bodies and engines add drag (engines also push).\n"
-         "- The first wing is the main wing: the lift and drag coefficients use its area.\n"
-         "- Airframe section: whole planes. Airfoil section: one wing on its own.",
+         "Every part is listed here. Click one to select it.\n"
+         "The first wing is the main wing.",
          kNone},
         {kAirframeWindow, "size", -1, "Size and mass",
-         "- Length, Width, Height: the whole design's size. Drag one to stretch everything that way: more Width makes longer wings.\n"
-         "- Mass: the whole plane ready to fly, with fuel and load. On Auto it follows the size of the parts.\n"
-         "- More mass needs more lift: a higher stall speed and a slower climb.",
+         "- Length, Width, Height: drag one to stretch the whole design.\n"
+         "- Mass: on Auto it follows the size of the parts.",
          kNone},
         {kAirframeWindow, "partButtons", -1, "Add, copy, delete",
          "- Add part: a wing, tail, fin, body or engine.\n"
-         "- Ctrl+C copies the selected part and Ctrl+V pastes it, also into another design. Duplicate (Ctrl+D) does both.\n"
-         "- Delete removes it; Ctrl+Z brings it back.\n"
-         "- Click the design's name at the top of the list, then Delete, to remove everything.\n"
-         "- Save to My wings keeps a wing to use again. Test in Airfoil opens it on its own.\n"
-         "- Add part > From My wings puts a saved wing in place of this plane's wing; the engines move onto it.",
+         "- Ctrl+C and Ctrl+V copy and paste. Delete removes.\n"
+         "- Save to My wings keeps a wing to use again.\n"
+         "- Test in Airfoil opens a wing on its own.",
          kNone},
         {kPropertiesWindow, "prop.Part", W, "Properties: the part",
-         "Everything about the selected part (here, the main wing).\n"
-         "- Name: shown in the list.\n"
-         "- Mirror: gives it a twin on the other side.\n"
-         "- Position x, y, z: where it sits: x back from the nose, y to the right, z up.",
+         "- Mirror: adds a twin on the other side.\n"
+         "- Position: x is back, y is right, z is up.",
          kNone},
         {kPropertiesWindow, "prop.Size", W, "Wing size",
-         "- Length: front to back at the root (the chord). Longer: more wing area, more lift, a little more drag.\n"
-         "- Width: tip to tip (the span). Wider: more lift and less drag from lift.\n"
-         "- Height: how thick it is. Thicker stalls later but has more drag.",
+         "- Length: front to back at the root.\n"
+         "- Width: tip to tip.\n"
+         "- Height: how thick it is.",
          kNone},
         {kPropertiesWindow, "prop.Airfoil", W, "Airfoil: the wing's cross-section",
-         "- NACA code: 4 digits. 2412 = 2% camber, at 40% of the way back, 12% thick.\n"
-         "- Max camber: how curved. More = more lift at the same pitch, a little more drag.\n"
-         "- Camber position: where the curve peaks. Further forward = gentler stall.\n"
-         "- Thickness: thicker (up to 15%) stalls later and gentler; thinner has less drag.\n"
-         "- Sharp trailing edge, Points per side: small details of the outline.",
+         "- NACA code: 2412 is 2% camber, 40% of the way back, 12% thick.\n"
+         "- Camber: how curved it is. More gives more lift and drag.\n"
+         "- Thickness: thicker stalls later, thinner has less drag.",
          kNone},
         {kPropertiesWindow, "prop.Shape", W, "Wing shape",
-         "- Span: tip to tip. Long, slim wings lose less at the tips: the best way to a high lift / drag.\n"
-         "- Root / Tip chord: a smaller tip spreads the lift evenly; too small and the tips stall first.\n"
-         "- Sweep: angles it back. Needed near the speed of sound; costs a little lift when slow, and stalls sooner.\n"
-         "- Dihedral: tips raised (90 degrees = a fin). Incidence: the part's own angle.\n"
-         "- Twist: negative (washout) makes the tips stall last.",
+         "- Span: tip to tip. Longer is more efficient.\n"
+         "- Root / Tip chord: front to back at each end.\n"
+         "- Sweep: angles the wing back.\n"
+         "- Dihedral: raises the tips.\n"
+         "- Incidence: tilts the whole part.\n"
+         "- Twist: negative makes the tips stall last.",
          kNone},
         {kPropertiesWindow, "prop.Body", B, "Body",
-         "- Length, Width, Height: its size. Long and slim has the least drag for its size.\n"
-         "- Nose: how pointed. Tail cone: how gradually it narrows; longer = less drag.\n"
-         "- Tail end: a blunt end leaves a wake: more drag. Tail rise: how far the tail end lifts up.",
+         "- Nose: how pointed it is.\n"
+         "- Tail cone: how gradually it narrows.\n"
+         "- Tail end: 0 is a point.\n"
+         "- Tail rise: lifts the tail end.",
          kNone},
         {kPropertiesWindow, "prop.Engine", E, "Engine",
-         "- Type: propeller (pushes hardest at low speed) or jet (keeps pushing when fast).\n"
-         "- Power and Propeller (diameter): a bigger propeller makes more thrust at low speed.\n"
-         "- Thrust (jets): push standing still at sea level.\n"
-         "- Length, Diameter: the engine casing. Bigger casings add drag.",
+         "- Type: propeller or jet.\n"
+         "- Power and Propeller, or Thrust for a jet.\n"
+         "- Length and Diameter: the size of the casing.",
          kNone},
         {kPropertiesWindow, "prop.Test conditions", -1, "Test conditions",
-         "- Airspeed: lift and drag grow with speed squared: twice as fast, four times the force.\n"
-         "- Pitch: how far the nose is tilted up. More pitch, more lift, until the stall (often 12-18 degrees). Drag grows faster.\n"
-         "- Altitude: higher air is thinner: less lift and drag at the same speed.\n"
-         "- Temperature offset: a hot day thins the air like going higher.",
+         "The same airspeed, pitch and altitude as the sliders.\n"
+         "- Temperature offset: a hotter or colder day.",
          kNone},
         {kViewportWindow, nullptr, W, "3D Editor",
-         "- Drag the selected part's dots: green = span, blue = chords, orange = sweep, pink = dihedral, red = twist, "
-         "cyan = camber, white square = move.\n"
-         "- Left drag turns the view, right drag pans, the wheel zooms, F fits.\n"
-         "- The cube at the top right: click a side, edge or corner to look from there, or drag it to turn the view.\n"
-         "- The small cube under it: ready-made views, zoom, wireframe, a section view that cuts the design open, and the grid.\n"
-         "- The arrow keys, Page Up and Page Down move the part a little; with Ctrl, further. Tab picks the next part.\n"
-         "- Ctrl+Z undoes anything. F1 lists all the keys.",
+         "- Drag the dots to shape the selected part.\n"
+         "- Left drag turns the view, right drag moves it, the wheel zooms, F fits.\n"
+         "- Click the cube to look from a side.\n"
+         "- Ctrl+Z undoes. F1 lists the keys.",
          kNone},
         {nullptr, nullptr, -1, "Tips: more lift, less drag",
-         "- More lift: more speed, more pitch (below the stall), more wing area or more camber.\n"
-         "- Less drag: small, slim bodies and engines, a long tail cone, a thinner airfoil, less pitch.\n"
-         "- Better lift / drag: longer, slimmer wings, and fly at the best pitch (the top of the lift / drag graph).\n"
-         "- Lower stall speed: more wing area, more camber or less mass.\n\n"
-         "Help > Guide to every value has every number and box, with more tips.",
+         "- More lift: more speed, pitch, wing area or camber.\n"
+         "- Less drag: slimmer bodies, a thinner airfoil.\n"
+         "- Better lift / drag: longer, slimmer wings.\n"
+         "- Lower stall speed: more wing area or less mass.",
          kGuide},
         {nullptr, nullptr, -1, "That's it!",
-         "Home, at the right of the menu bar, takes you back to the start menu. The Airfoil section works the same way for one wing.",
+         "Home, at the right of the menu bar, goes back to the start.",
          kHome},
     };
     const int step = std::clamp(ctx.tutorialStep, 0, kTutorialSteps - 1);

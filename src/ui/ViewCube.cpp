@@ -125,14 +125,14 @@ void optionsMenu(AppContext& ctx) {
     style("Wireframe", DrawStyle::Wireframe);
     ImGui::Separator();
     ImGui::MenuItem("High quality", nullptr, &o.highQuality);
-    help("Smoother edges. Turn off if the 3D view feels slow.");
+    help("Smoother edges.");
     ImGui::MenuItem("Section view", nullptr, &o.section);
-    help("Cut the design open along its length to see its airfoils and inside.");
+    help("Cut the design open along its length.");
     if (o.section) {
         float pct = 100.0f * o.sectionAt;
         ImGui::SetNextItemWidth(150.0f * ctx.dpiScale);
         if (ImGui::SliderFloat("##cutAt", &pct, -100.0f, 100.0f, "Cut at %.0f%%")) o.sectionAt = pct / 100.0f;
-        help("0% = down the middle, 100% = the right wing tip, -100% = the left.");
+        help("0% is the middle, 100% is the right wing tip.");
     }
     ImGui::Separator();
     ImGui::MenuItem("Grid", nullptr, &o.showGrid);

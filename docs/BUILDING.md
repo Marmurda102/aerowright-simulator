@@ -2,8 +2,7 @@
 
 ## Build and test
 
-Needs CMake 3.25+, Ninja and a C++20 compiler (tested with MinGW-w64 GCC 16).
-Libraries are downloaded automatically the first time CMake runs.
+Needs CMake 3.25+, Ninja and a C++20 compiler (tested with MinGW-w64 GCC 16). CMake downloads the libraries.
 
 ```powershell
 cmake --preset debug
@@ -14,7 +13,7 @@ ctest --preset debug
 
 ## Accuracy checks
 
-The comparisons on the [validation page](https://aerowright.dev/validation) also run as tests (`tests/test_accuracy.cpp`). To rebuild the page (needs Python and matplotlib):
+To rebuild the [validation page](https://aerowright.dev/validation) (needs Python and matplotlib):
 
 ```powershell
 cmake --build --preset release --target aerowright_accuracy
@@ -22,7 +21,7 @@ cmd /c "build\release\tests\aerowright_accuracy.exe > build\curves.json"
 python tools\make-validation-page.py
 ```
 
-Live air is checked against published cylinder, sphere and airfoil results. This needs a graphics card and writes a report:
+To check live air (needs a graphics card):
 
 ```powershell
 .\build\release\Aerowright.exe --validate lbm --out build\validation
@@ -34,9 +33,7 @@ Live air is checked against published cylinder, sphere and airfoil results. This
 powershell -ExecutionPolicy Bypass -File packaging\package.ps1
 ```
 
-Builds Release, runs the tests (stops if any fail), and writes
-`dist\Aerowright-<version>-win64.zip` plus a `.sha256` checksum. The .exe is
-self-contained: it only needs DLLs that come with Windows 10 and 11.
+Builds, runs the tests and writes `dist\Aerowright-<version>-win64.zip`.
 
 The documentation is built with `python tools\make-documentation.py` (needs typst, pypdf, pymupdf and Pillow).
 
@@ -54,7 +51,7 @@ The documentation is built with `python tools\make-documentation.py` (needs typs
 | `--theme dark` | Start in the dark theme |
 | `--fresh-layout` | Ignore the saved window layout |
 
-`src/main.cpp` has the rest, which are used for taking pictures.
+The rest are in `src/main.cpp`.
 
 ## Layout
 
@@ -79,11 +76,12 @@ third_party/      generated OpenGL loader (glad)
 
 ## Conventions
 
-- SI units everywhere inside; convert only for display.
-- World axes: +x downstream (the wind blows along +x), +y to the left wing tip, +z up.
-- Everything the app writes goes in `saves` next to the .exe: `Designs`, `Wings`,
-  `Exports`, `Screenshots`, `Settings` and `Backups` (crash recovery). If the app's
-  folder can't be written to, the same folders go in `Documents\Aerowright`.
-- Project files (`.awproj`) are zips holding `project.json`: SI units, full 64-bit
-  numbers and a `formatVersion` so older files keep opening. Missing values get
-  their defaults; files from a newer format are refused with a clear message.
+- SI units inside. Converted only for display.
+- Axes: +x downstream, +y right, +z up.
+- Files are saved in `saves` next to the .exe, or in `Documents\Aerowright` if that folder is locked.
+- Designs (`.awproj`) are zips holding `project.json`.
+
+## Other licenses
+
+- `tests/data/naca2415_uiuc*.csv`: UIUC Low-Speed Airfoil Test program (M. Selig, University of Illinois), license in `tests/data/uiuc`.
+- Source Sans 3, the website's font: license in `website/fonts`.

@@ -345,15 +345,15 @@ bool gResizeToPlane = true;
 void wingLibraryMenu(AppContext& ctx) {
     const bool airframe = ctx.project.kind == DesignKind::Airframe;
     if (!ImGui::BeginMenu("From My wings")) {
-        tooltip(airframe ? "A wing you saved, in place of this plane's wing (its engines move onto it)."
-                         : "Wings you saved with \"Save to My wings\", from either section.");
+        tooltip(airframe ? "Takes the place of this plane's wing."
+                         : "Wings you saved.");
         return;
     }
     const auto wings = listSavedWings(paths::wingsDir());
     if (wings.empty()) ImGui::TextDisabled("None yet. Select a wing and press Save to My wings.");
     if (airframe && !wings.empty()) {
         ImGui::MenuItem("Resize to suit this plane", nullptr, &gResizeToPlane);
-        tooltip("On: the wing keeps its shape but is scaled to this plane's wing span.\nOff: it keeps its own size.");
+        tooltip("Scales the wing to the plane's span.");
         ImGui::Separator();
     }
     for (const SavedWing& w : wings) {
@@ -408,15 +408,15 @@ void wingTransferButtons(AppContext& ctx) {
         if (file.empty()) logWarning("Could not save " + part.name + ": " + error + ".");
         else logInfo("Saved " + part.name + " to My wings.");
     }
-    tooltip("Keep this wing to use again, in any design (Add part > From My wings).");
+    tooltip("Keep this wing to use in any design.");
     ImGui::SameLine();
     if (ctx.project.kind == DesignKind::Airfoil) {
         if (ImGui::Button("Put on a plane")) ImGui::OpenPopup("##putOnPlane");
-        tooltip("Open a ready-made plane with this wing in place of its own. Its engines move onto it.");
+        tooltip("Open a ready-made plane with this wing.");
         if (ImGui::BeginPopup("##putOnPlane")) {
             ImGui::TextDisabled("Put %s on:", part.name.c_str());
             ImGui::MenuItem("Resize to suit the plane", nullptr, &gResizeToPlane);
-            tooltip("On: the wing keeps its shape but is scaled to the plane's wing span.\nOff: it keeps its own size.");
+            tooltip("Scales the wing to the plane's span.");
             ImGui::Separator();
             const auto& list = designTemplates();
             for (int i = 0; i < static_cast<int>(list.size()); ++i) {
@@ -437,8 +437,7 @@ void wingTransferButtons(AppContext& ctx) {
             ctx.pendingDesign = designForWing(part, ctx.project.conditions);
             ctx.fileRequest = FileAction::New;
         }
-        tooltip("Open this wing on its own in the Airfoil section to test its lift and drag.\n"
-                "Save it to My wings first if you want to bring changes back.");
+        tooltip("Open this wing on its own.");
     }
 }
 
@@ -489,19 +488,19 @@ void addEngine(AppContext& ctx, EngineType type) {
 void addPartMenuItems(AppContext& ctx) {
     const bool airframe = ctx.project.kind == DesignKind::Airframe;
     if (ImGui::MenuItem("Wing")) addPart(ctx, PartKind::Wing);
-    tooltip(airframe && ctx.project.firstBody() && !ctx.project.hasLiftingPart() ? "A wing sized and placed to suit the body."
-                                                                                  : "Another wing (a copy of the main wing, above it).");
+    tooltip(airframe && ctx.project.firstBody() && !ctx.project.hasLiftingPart() ? "Sized to suit the body."
+                                                                                  : "A copy of the main wing, above it.");
     if (airframe) {
         if (ImGui::MenuItem("Body")) addPart(ctx, PartKind::Body);
-        tooltip("A plane body (fuselage). It adds drag but no lift.");
+        tooltip("The fuselage.");
         if (ImGui::MenuItem("Tail")) addPart(ctx, PartKind::Tail);
-        tooltip("A horizontal tail at the back: keeps the nose steady.");
+        tooltip("Keeps the nose steady.");
         if (ImGui::MenuItem("Fin")) addPart(ctx, PartKind::Fin);
-        tooltip("A vertical fin at the back: keeps it pointing into the wind.");
+        tooltip("Keeps it pointing into the wind.");
         if (ImGui::MenuItem("Engine: propeller")) addEngine(ctx, EngineType::Propeller);
-        tooltip("An engine turning a propeller, on the nose (or in front of the wing).");
+        tooltip("On the nose, or in front of the wing.");
         if (ImGui::MenuItem("Engines: two jets")) addEngine(ctx, EngineType::Jet);
-        tooltip("A pair of jet engines under the wings.");
+        tooltip("Under the wings.");
     }
     wingLibraryMenu(ctx);
 }
@@ -654,17 +653,17 @@ const HandleInfo& handleInfo(int kind, const Part& part) {
     static const HandleInfo kLength{"Length", "Drag to make the part longer or shorter.", &WingParams::span, 500.0, "mm", 0.02, 120.0, 0.002, 0.02,
                                     IM_COL32(90, 200, 120, 255)};
     static const HandleInfo kInfo[kHandleCount] = {
-        {"Move", "Drag to move the whole part (across the screen).", nullptr, 1000.0, "mm", -100.0, 100.0, 0.001, 0.01, IM_COL32(240, 240, 245, 255)},
+        {"Move", "Drag to move the part.", nullptr, 1000.0, "mm", -100.0, 100.0, 0.001, 0.01, IM_COL32(240, 240, 245, 255)},
         kSpan,
-        {"Root chord", "Drag to make the root wider or narrower (front to back).", &WingParams::rootChord, 1000.0, "mm", 0.005, 20.0, 0.001, 0.01,
+        {"Root chord", "Drag to change the root chord.", &WingParams::rootChord, 1000.0, "mm", 0.005, 20.0, 0.001, 0.01,
          IM_COL32(80, 160, 255, 255)},
-        {"Tip chord", "Drag to make the tip wider or narrower.", &WingParams::tipChord, 1000.0, "mm", 0.001, 20.0, 0.001, 0.01,
+        {"Tip chord", "Drag to change the tip chord.", &WingParams::tipChord, 1000.0, "mm", 0.001, 20.0, 0.001, 0.01,
          IM_COL32(80, 160, 255, 255)},
         {"Sweep", "Drag to sweep the part back or forward.", &WingParams::sweep, 1.0, "°", -45.0, 70.0, 0.1, 1.0, IM_COL32(240, 180, 60, 255)},
         {"Dihedral", "Drag to raise or lower the tips. 90° stands the part up.", &WingParams::dihedral, 1.0, "°", -90.0, 90.0, 0.1, 1.0,
          IM_COL32(230, 110, 220, 255)},
         {"Twist", "Drag to twist the tip nose up or down.", &WingParams::twist, 1.0, "°", -15.0, 15.0, 0.1, 1.0, IM_COL32(240, 100, 90, 255)},
-        {"Camber", "Drag up to curve the airfoil more (more lift, more drag), down to flatten it.", nullptr, 100.0, "%", 0.0, 0.09, 0.001,
+        {"Camber", "Drag up for more camber.", nullptr, 100.0, "%", 0.0, 0.09, 0.001,
          0.01, IM_COL32(70, 220, 230, 255), &Naca4Params::maxCamber},
     };
     if (kind == kHandleSpan && !mirror) return kLength;
@@ -800,7 +799,6 @@ void drawMenuBar(AppContext& ctx) {
             ctx.showHome = true;
             ctx.homeCard = 3;
         }
-        tooltip("Pick Airfoil or Airframe, then a template or an empty design.");
         if (ImGui::BeginMenu("New from template")) {
             const auto& templates = designTemplates();
             for (int section = 0; section < 2; ++section) {
@@ -822,7 +820,7 @@ void drawMenuBar(AppContext& ctx) {
             ImGui::EndMenu();
         }
         if (ImGui::MenuItem("Open...", "Ctrl+O")) ctx.fileRequest = FileAction::Open;
-        tooltip("Open an Aerowright project (.awproj). You can also drag one onto the window.");
+        tooltip("You can also drag a design onto the window.");
         if (ImGui::BeginMenu("Open recent", !ctx.settings.recentFiles.empty())) {
             std::filesystem::path chosen;
             for (std::size_t i = 0; i < ctx.settings.recentFiles.size(); ++i) {
@@ -846,9 +844,9 @@ void drawMenuBar(AppContext& ctx) {
         }
         ImGui::Separator();
         if (ImGui::MenuItem("Save", "Ctrl+S")) ctx.fileRequest = FileAction::Save;
-        tooltip("Save the project. The first time, you choose where (it starts in saves\\Designs, in the Aerowright folder).");
+        tooltip("Designs are kept in the saves folder.");
         if (ImGui::MenuItem("Save as...", "Ctrl+Shift+S")) ctx.fileRequest = FileAction::SaveAs;
-        tooltip("Save a copy under a new name or in another folder, and keep working on the copy.");
+        tooltip("Save a copy and keep working on it.");
         ImGui::Separator();
         if (ImGui::MenuItem("Save screenshot", "F12")) ctx.screenshotRequested = true;
         ImGui::Separator();
@@ -927,9 +925,8 @@ void drawMenuBar(AppContext& ctx) {
     if (ImGui::BeginMenu("Tunnel")) {
         const bool testing = ctx.tunnelTest.running();
         if (ImGui::MenuItem("Open wind tunnel", "W")) openTunnel(ctx);
-        tooltip("Show the wind tunnel and the Tests panel.");
         if (ImGui::MenuItem(testing ? "Stop test" : "Run test", ctx.tunnelLive ? nullptr : "Space", false, !ctx.project.empty())) runOrStopTest(ctx);
-        tooltip("Play the change set in the Tests panel through the wind tunnel.");
+        tooltip("Plays the test in the wind tunnel.");
         ImGui::Separator();
         const bool running = ctx.tunnel && ctx.tunnel->running;
         if (ImGui::MenuItem(running ? "Pause live air" : "Run live air", ctx.tunnelLive ? "Space" : nullptr, false, ctx.project.kind == DesignKind::Airfoil)) runLiveAir(ctx);
@@ -967,7 +964,6 @@ void drawMenuBar(AppContext& ctx) {
             ctx.showHome = true;
             ctx.homeCard = 0;
         }
-        tooltip("Back to the home menu: tutorial, help and settings.");
     }
     ImGui::EndMainMenuBar();
 }
@@ -1021,8 +1017,8 @@ void drawAirframePanel(AppContext& ctx) {
     const ImVec2 partsStart = markStart();
     ImGui::TextDisabled(ctx.project.kind == DesignKind::Airframe ? "Airframe" : "Airfoil");
     tooltip(ctx.project.kind == DesignKind::Airframe
-                ? "A whole plane. Add a body, wings, tails and fins. Bring in wings from My wings."
-                : "Wings only. Test their lift and drag, then Save to My wings to use them on an airframe.");
+                ? "Whole planes. Start with a body, then add a wing."
+                : "Wings on their own.");
     // The name at the top stands for the whole design: click it to select everything.
     static int lastSelected = 0;
     if (parts.empty() || ctx.selectedPart != lastSelected) ctx.wholeSelected = false;
@@ -1039,7 +1035,7 @@ void drawAirframePanel(AppContext& ctx) {
         removeAll = ImGui::MenuItem(deleteAllText, "Delete");
         ImGui::EndPopup();
     }
-    tooltip("The whole design. Click it, then Delete, to remove everything.");
+    tooltip("Click, then Delete, to remove everything.");
     if (rootOpen) {
         for (std::size_t i = 0; i < parts.size(); ++i) {
             const Part& part = parts[i];
@@ -1069,10 +1065,10 @@ void drawAirframePanel(AppContext& ctx) {
                 removeOne |= ImGui::MenuItem("Delete", "Delete");
                 ImGui::EndPopup();
             }
-            if (part.isEngine()) tooltip(part.engine.type == EngineType::Jet ? "A jet engine: thrust in kilonewtons." : "A propeller engine: power in kilowatts.");
-            else if (part.isBody()) tooltip("The body (fuselage), nose to tail.");
-            else tooltip(i == 0 ? "NACA airfoil code and span (tip to tip when mirrored). The main wing: lift and drag coefficients use its area."
-                                : "NACA airfoil code and span (tip to tip when mirrored).");
+            if (part.isEngine()) tooltip(part.engine.type == EngineType::Jet ? "Thrust." : "Power.");
+            else if (part.isBody()) tooltip("Length.");
+            else tooltip(i == 0 ? "NACA code and span. This is the main wing."
+                                : "NACA code and span.");
             ImGui::PopID();
         }
         if (parts.empty()) ImGui::TextDisabled("Empty. Add a part to start.");
@@ -1093,8 +1089,8 @@ void drawAirframePanel(AppContext& ctx) {
         const glm::dvec3 size = designSize(ctx.results);
         ImGui::TextDisabled("Size [m]");
         static const char* kAxis[3] = {"Length", "Width", "Height"};
-        static const char* kHelp[3] = {"Nose to tail. Stretching it makes every chord longer.", "Tip to tip. Stretching it makes the wings longer.",
-                                       "Bottom to top. Stretching it makes parts thicker and fins taller."};
+        static const char* kHelp[3] = {"Nose to tail.", "Tip to tip.",
+                                       "Bottom to top."};
         const float w = (ImGui::GetContentRegionAvail().x - 2.0f * ImGui::GetStyle().ItemSpacing.x) / 3.0f;
         for (int a = 0; a < 3; ++a) {
             if (a > 0) ImGui::SameLine();
@@ -1131,8 +1127,7 @@ void drawAirframePanel(AppContext& ctx) {
             ctx.markEdited();
         }
         valueAtCursor(kg >= 100.0 ? "Mass %.0f kg" : "Mass %.1f kg", kg);
-        tooltip("The whole plane, ready to fly (with fuel and load). Needed to work out whether it can fly,\n"
-                "its stall speed, top speed and climb. A light plane is about 1,000 kg; an airliner 60,000 kg.");
+        tooltip("The whole plane, with fuel and load.");
         ImGui::SameLine();
         if (bool follows = p.massAuto; ImGui::Checkbox("Auto", &follows)) {
             if (!follows) {
@@ -1143,14 +1138,13 @@ void drawAirframePanel(AppContext& ctx) {
             }
             ctx.markEdited();
         }
-        tooltip("The mass changes with the parts and their size (an estimate).\nTyping a mass turns this off.");
+        tooltip("The mass follows the parts.");
         ImGui::Spacing();
     }
     markEnd(ctx, "size", sizeStart);
     scrollIfTutorial(ctx, "partButtons");
     const ImVec2 buttonsStart = markStart();
     if (ImGui::Button("Add part")) ImGui::OpenPopup("##addPart");
-    tooltip("Add a wing, tail or fin. Drag its handles in the 3D editor to shape it.");
     if (ImGui::BeginPopup("##addPart")) {
         addPartMenuItems(ctx);
         ImGui::EndPopup();
@@ -1162,7 +1156,7 @@ void drawAirframePanel(AppContext& ctx) {
     ImGui::SameLine();
     if (ImGui::Button(ctx.wholeSelected ? "Delete all###deletePart" : "Delete###deletePart")) deletePart(ctx);
     ImGui::EndDisabled();
-    tooltip("Delete the selected part (Delete key), or everything when the design's name is selected. Ctrl+Z brings it back.");
+    tooltip("Delete the selected part (Delete).");
     wingTransferButtons(ctx);
     markEnd(ctx, "partButtons", buttonsStart);
     ImGui::End();
@@ -1181,8 +1175,8 @@ void drawPropertiesPanel(AppContext& ctx) {
     if (p.parts.empty()) {
         gOpenSection.clear();
         ImGui::TextWrapped(ctx.project.kind == DesignKind::Airframe
-                               ? "Nothing here yet. Start with a body, then add a wing: Add part (Design panel or the 3D editor's toolbar)."
-                               : "Nothing here yet. Add a wing with Add part (Design panel or the 3D editor's toolbar).");
+                               ? "Nothing here yet. Add a body, then a wing."
+                               : "Nothing here yet. Add a wing.");
         ImGui::End();
         return;
     }
@@ -1191,7 +1185,7 @@ void drawPropertiesPanel(AppContext& ctx) {
     bool changed = false;
 
     if (sectionHeader(ctx, "Part") && beginProperties("part")) {
-        propertyRow("Name", "What this part is called in the Airframe list.");
+        propertyRow("Name", "The name in the parts list.");
         static char nameBuffer[64] = "";
         static int nameFor = -1;
         if (!ImGui::IsItemActive() || nameFor != ctx.selectedPart) {
@@ -1204,25 +1198,24 @@ void drawPropertiesPanel(AppContext& ctx) {
             changed = true;
         }
         if (!part.isBody()) {
-            propertyRow("Mirror", "On: the part has a twin on the other side of the centre line, and editing one side moves both.\n"
-                                  "Off: only one side (for a fin on the centre line).");
+            propertyRow("Mirror", "Adds a twin on the other side.");
             changed |= ImGui::Checkbox("##mirror", &part.mirror);
         }
-        propertyRow("Position x", part.bodyLike() ? "How far back the front of it sits (the air flows towards +x)."
-                                                : "How far back the root's leading edge sits (the air flows towards +x).");
+        propertyRow("Position x", part.bodyLike() ? "Distance back to its front."
+                                                : "Distance back to the root's front edge.");
         changed |= dragScaled("px", &part.position.x, 1000.0, 1.0, -100000.0, 100000.0, "%.1f mm");
-        propertyRow("Position y", "Sideways from the centre line (+y = right).");
+        propertyRow("Position y", "Sideways. + is right.");
         changed |= dragScaled("py", &part.position.y, 1000.0, 1.0, -100000.0, 100000.0, "%.1f mm");
-        propertyRow("Position z", "Height (+z = up).");
+        propertyRow("Position z", "Height. + is up.");
         changed |= dragScaled("pz", &part.position.z, 1000.0, 1.0, -100000.0, 100000.0, "%.1f mm");
         // Wings, tails and fins on a body: move them along it and up or down.
         const Part* body = p.firstBody();
         if (body && part.lifts()) {
             glm::dvec2 at = placeOnBody(*body, part.position);
             double along = at.x, height = std::clamp(at.y, -1.5, 1.5);
-            propertyRow("Along the body", "Where the root sits, from the nose (0%) to the tail (100%).");
+            propertyRow("Along the body", "0% is the nose, 100% is the tail.");
             const bool a = dragScaled("onBodyX", &along, 100.0, 0.2, 0.0, 100.0, "%.1f %%");
-            propertyRow("Up / down", "Where the root sits on the body: -100% at the bottom (low wing), 0 in the middle, 100% on top (high wing).");
+            propertyRow("Up / down", "-100% is the bottom of the body, 100% is the top.");
             const bool h = dragScaled("onBodyZ", &height, 100.0, 0.5, -150.0, 150.0, "%.0f %%");
             if (a || h) {
                 const glm::dvec3 q = pointOnBody(*body, along, height);
@@ -1235,12 +1228,11 @@ void drawPropertiesPanel(AppContext& ctx) {
         if (part.isEngine()) {
             const bool fixed = part.mountedOn >= 0 && part.mountedOn < static_cast<int>(p.parts.size());
             const bool hung = fixed && p.parts[static_cast<std::size_t>(part.mountedOn)].kind == PartKind::Wing;
-            propertyRow("Fixed to", "The wing or body this engine moves with. Drag it away to free it,\n"
-                                    "or under a wing (or onto a body) to fix it there.");
+            propertyRow("Fixed to", "The engine moves with this part. Drag it away to free it.");
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(fixed ? p.parts[static_cast<std::size_t>(part.mountedOn)].name.c_str() : "Nothing");
             if (hung) {
-                propertyRow("Along the wing", "How far out from the root (0%) towards the tip (100%).");
+                propertyRow("Along the wing", "0% is the root, 100% is the tip.");
                 if (dragScaled("mountShare", &part.mountShare, 100.0, 0.2, 0.0, 100.0, "%.1f %%")) {
                     part.placedAt = part.position;  // it stays on its wing
                     changed = true;
@@ -1262,15 +1254,15 @@ void drawPropertiesPanel(AppContext& ctx) {
             if (e.type == EngineType::Propeller) {
                 propertyRow("Power", "Shaft power at sea level.");
                 changed |= dragScaled("power", &e.power, 0.001, 0.5, 0.001, 20000.0, "%.2f kW");
-                propertyRow("Propeller", "Propeller diameter. Bigger pushes more air, so more thrust at low speed.");
+                propertyRow("Propeller", "Diameter.");
                 changed |= dragScaled("prop", &e.propDiameter, 1000.0, 2.0, 50.0, 8000.0, "%.0f mm");
             } else {
-                propertyRow("Thrust", "Thrust standing still at sea level. An airliner's engine makes about 100-150 kN.");
+                propertyRow("Thrust", "At sea level, standing still.");
                 changed |= dragScaled("thrust", &e.thrust, 0.001, 0.1, 0.0001, 1000.0, "%.2f kN");
             }
-            propertyRow("Length", "Engine casing (nacelle), front to back.");
+            propertyRow("Length", "The casing, front to back.");
             changed |= dragScaled("elen", &e.length, 1000.0, 2.0, 20.0, 15000.0, "%.0f mm");
-            propertyRow("Diameter", "Engine casing (nacelle) width. Bigger = more drag.");
+            propertyRow("Diameter", "The casing.");
             changed |= dragScaled("edia", &e.diameter, 1000.0, 1.0, 10.0, 5000.0, "%.0f mm");
             ImGui::EndTable();
             if (changed) clampEngine(e);
@@ -1278,19 +1270,19 @@ void drawPropertiesPanel(AppContext& ctx) {
     } else if (part.isBody()) {
         if (sectionHeader(ctx, "Body") && beginProperties("body")) {
             BodyParams& b = part.body;
-            propertyRow("Length", "Nose to tail. A longer, slimmer body has less drag for its size.");
+            propertyRow("Length", "Nose to tail.");
             changed |= dragScaled("bl", &b.length, 1000.0, 5.0, 50.0, 100000.0, "%.0f mm");
             propertyRow("Width", "Widest, side to side.");
             changed |= dragScaled("bw", &b.width, 1000.0, 1.0, 5.0, 20000.0, "%.0f mm");
             propertyRow("Height", "Tallest, bottom to top.");
             changed |= dragScaled("bh", &b.height, 1000.0, 1.0, 5.0, 20000.0, "%.0f mm");
-            propertyRow("Nose", "How much of the length is nose. Longer = more pointed.");
+            propertyRow("Nose", "Share of the length. Longer is more pointed.");
             changed |= dragScaled("bn", &b.nose, 100.0, 0.2, 2.0, 60.0, "%.0f %%");
-            propertyRow("Tail cone", "How much of the length narrows towards the tail. Longer = smoother = less drag.");
+            propertyRow("Tail cone", "Share of the length that narrows. Longer has less drag.");
             changed |= dragScaled("bt", &b.tail, 100.0, 0.2, 2.0, 80.0, "%.0f %%");
-            propertyRow("Tail end", "Size of the tail end. 0 = a point; bigger = blunt (more drag).");
+            propertyRow("Tail end", "0 is a point.");
             changed |= dragScaled("bs", &b.tailSize, 100.0, 0.2, 0.0, 100.0, "%.0f %%");
-            propertyRow("Tail rise", "How far the tail end rises. 100% keeps the top straight (like a cargo plane).");
+            propertyRow("Tail rise", "100% keeps the top straight.");
             changed |= dragScaled("bu", &b.tailUp, 100.0, 0.5, 0.0, 100.0, "%.0f %%");
             ImGui::EndTable();
             if (changed) clampBody(b);
@@ -1301,7 +1293,7 @@ void drawPropertiesPanel(AppContext& ctx) {
         double length = part.wing.rootChord, width = part.mirror ? part.wing.span : part.halfSpan();
         double height = part.airfoil.thickness * part.wing.rootChord;
         const double oldLength = length, oldWidth = width, oldHeight = height;
-        propertyRow("Length", "Front to back at the root. The tip keeps the same share of it.");
+        propertyRow("Length", "Front to back at the root.");
         if (dragScaled("sizeL", &length, 1000.0, 1.0, 5.0, 20000.0, "%.0f mm") && length > 0.0) {
             const double k = length / oldLength;
             part.wing.rootChord *= k;
@@ -1313,7 +1305,7 @@ void drawPropertiesPanel(AppContext& ctx) {
             part.wing.span *= width / oldWidth;
             changed = true;
         }
-        propertyRow("Height", "Thickness at the thickest point of the root. Thicker = stalls later but more drag.");
+        propertyRow("Height", "Thickness at the root.");
         if (dragScaled("sizeH", &height, 1000.0, 0.1, 0.5, 2000.0, "%.1f mm") && height > 0.0) {
             part.airfoil.thickness = std::clamp(part.airfoil.thickness * height / oldHeight, 0.01, 0.40);
             changed = true;
@@ -1321,8 +1313,7 @@ void drawPropertiesPanel(AppContext& ctx) {
         ImGui::EndTable();
     }
     if (sectionHeader(ctx, "Airfoil (wing cross-section)###Airfoil") && beginProperties("airfoil")) {
-        propertyRow("NACA code", "Type a 4-digit code such as 0012, 2412 or 4415 and press Enter.\n"
-                                 "1st digit: max camber (% chord). 2nd: its position (tenths of chord). Last two: thickness (% chord).");
+        propertyRow("NACA code", "2412: 2% camber, 40% of the way back, 12% thick.");
         static char codeBuffer[16] = "";
         if (!ImGui::IsItemActive()) std::snprintf(codeBuffer, sizeof(codeBuffer), "%s", naca4Code(part.airfoil).c_str());
         ImGui::InputText("##code", codeBuffer, sizeof(codeBuffer), ImGuiInputTextFlags_CharsDecimal);
@@ -1336,15 +1327,15 @@ void drawPropertiesPanel(AppContext& ctx) {
                 logWarning(std::string("\"") + codeBuffer + "\" is not a valid NACA 4-digit code.");
             }
         }
-        propertyRow("Max camber", "Highest point of the camber (mean) line, as a percentage of chord.\nMore camber: more lift at the same pitch.");
+        propertyRow("Max camber", "How curved the airfoil is, as a share of the chord.");
         changed |= dragScaled("camber", &part.airfoil.maxCamber, 100.0, 0.01, 0.0, 9.5, "%.2f %%");
-        propertyRow("Camber position", "Where the max camber sits, as a percentage of chord from the leading edge.");
+        propertyRow("Camber position", "Where the curve is highest, from front to back.");
         changed |= dragScaled("camberPos", &part.airfoil.maxCamberPosition, 100.0, 0.1, 5.0, 90.0, "%.1f %%");
-        propertyRow("Thickness", "Maximum thickness as a percentage of chord.");
+        propertyRow("Thickness", "Share of the chord.");
         changed |= dragScaled("thickness", &part.airfoil.thickness, 100.0, 0.01, 1.0, 40.0, "%.2f %%");
-        propertyRow("Sharp trailing edge", "Closes the trailing edge to a point (modern convention).\nOff: the original 1930s formula with a small blunt edge.");
+        propertyRow("Sharp trailing edge", "Closes the back edge to a point.");
         changed |= ImGui::Checkbox("##closedTE", &part.airfoil.closedTrailingEdge);
-        propertyRow("Points per side", "Outline resolution for every part. More points follow the curve more closely.");
+        propertyRow("Points per side", "More points follow the curve more closely.");
         changed |= dragInt("points", &p.airfoilPointsPerSide, kMinAirfoilPoints, kMaxAirfoilPoints, "%d");
         ImGui::EndTable();
     }
@@ -1355,22 +1346,22 @@ void drawPropertiesPanel(AppContext& ctx) {
             propertyRow("Span", "Tip to tip, both sides together.");
             changed |= dragScaled("span", &w.span, 1000.0, 1.0, 20.0, 120000.0, "%.1f mm");
         } else {
-            propertyRow("Length", "Root to tip (this part has no mirror twin).");
+            propertyRow("Length", "Root to tip.");
             changed |= dragScaled("span", &w.span, 500.0, 1.0, 10.0, 60000.0, "%.1f mm");
         }
-        propertyRow("Root chord", "Chord (front to back) at the root.");
+        propertyRow("Root chord", "Front to back at the root.");
         changed |= dragScaled("root", &w.rootChord, 1000.0, 0.5, 5.0, 20000.0, "%.1f mm");
-        propertyRow("Tip chord", "Chord at the tip.");
+        propertyRow("Tip chord", "Front to back at the tip.");
         changed |= dragScaled("tip", &w.tipChord, 1000.0, 0.5, 1.0, 20000.0, "%.1f mm");
-        propertyRow("Sweep", "Leading-edge sweep back.");
+        propertyRow("Sweep", "How far the wing angles back.");
         changed |= dragScaled("sweep", &w.sweep, 1.0, 0.1, -45.0, 70.0, "%.2f°");
-        propertyRow("Dihedral", "Tips raised above the root. 90° stands the part up (a fin).");
+        propertyRow("Dihedral", "How far the tips rise. 90° makes a fin.");
         changed |= dragScaled("dihedral", &w.dihedral, 1.0, 0.1, -90.0, 90.0, "%.2f°");
-        propertyRow("Incidence", "The whole part's angle relative to the others, nose up positive.");
+        propertyRow("Incidence", "The part's own angle. + is nose up.");
         changed |= dragScaled("incidence", &w.incidence, 1.0, 0.05, -15.0, 15.0, "%.2f°");
-        propertyRow("Twist", "Tip angle relative to the root. Negative (washout) makes the tips stall later.");
+        propertyRow("Twist", "The tip's angle. Negative makes the tips stall last.");
         changed |= dragScaled("twist", &w.twist, 1.0, 0.05, -15.0, 15.0, "%.2f°");
-        propertyRow("Span stations", "Number of sections along the span used to build the surface (looks only).");
+        propertyRow("Span stations", "Smoothness of the drawing.");
         changed |= dragInt("stations", &w.spanStations, kMinSpanStations, kMaxSpanStations, "%d");
         ImGui::EndTable();
     }
@@ -1379,7 +1370,7 @@ void drawPropertiesPanel(AppContext& ctx) {
 
     if (sectionHeader(ctx, "Test conditions") && beginProperties("conditions")) {
         TestConditions& c = p.conditions;
-        propertyRow("Airspeed", "Speed of the air in the tunnel (or of the aircraft through still air).");
+        propertyRow("Airspeed", "How fast the air flows past.");
         const DisplayUnits& u = ctx.settings.units;
         const float unitGap = 2.0f * ctx.dpiScale;
         const float unitW = std::max(unitButtonWidth(ctx, u.speedName()), unitButtonWidth(ctx, u.heightName())) + unitGap;
@@ -1387,14 +1378,14 @@ void drawPropertiesPanel(AppContext& ctx) {
         changed |= dragScaled("speed", &c.airspeed, u.perSpeed(), 0.1 * u.perSpeed(), 0.5 * u.perSpeed(), 300.0 * u.perSpeed(), "%.2f");
         ImGui::SameLine(0.0f, unitGap);
         speedUnitButton(ctx);
-        propertyRow("Pitch", "How far the nose is tilted up into the oncoming air (the angle of attack). Nose up is positive.");
+        propertyRow("Pitch", "The angle of attack. + is nose up.");
         changed |= dragScaled("aoa", &c.angleOfAttack, 1.0, 0.05, -20.0, 25.0, "%.2f°");
-        propertyRow("Altitude", "Height above sea level. Sets the air's temperature, pressure and density (International Standard Atmosphere).");
+        propertyRow("Altitude", "Height above sea level. Higher air is thinner.");
         ImGui::SetNextItemWidth(-unitW);
         changed |= dragScaled("alt", &c.altitude, u.perHeight(), 10.0 * u.perHeight(), -500.0 * u.perHeight(), 20000.0 * u.perHeight(), "%.0f");
         ImGui::SameLine(0.0f, unitGap);
         heightUnitButton(ctx);
-        propertyRow("Temperature offset", "Hot or cold day compared with standard (ISA+15 = +15 K).");
+        propertyRow("Temperature offset", "A hotter or colder day than standard.");
         changed |= dragScaled("dT", &c.temperatureOffset, 1.0, 0.1, -60.0, 60.0, "%+.1f K");
         ImGui::EndTable();
     }
@@ -1424,10 +1415,7 @@ void drawViewportPanel(AppContext& ctx) {
     // Editing: handles, and the selected part.
     {
         ImGui::Checkbox("Handles", &ctx.showHandles);
-        tooltip("Show the drag dots on the selected part:\n"
-                "  white square = move    green = span    blue = chords\n"
-                "  orange = sweep    pink = dihedral    red = twist    cyan = camber.\n"
-                "Click a part to select it. Every change can be undone (Ctrl+Z).");
+        tooltip("White: move. Green: span. Blue: chords. Orange: sweep.\nPink: dihedral. Red: twist. Cyan: camber.");
         ImGui::SameLine();
         if (ImGui::Button("Add part")) ImGui::OpenPopup("##viewportAdd");
         if (ImGui::BeginPopup("##viewportAdd")) {
@@ -1441,7 +1429,7 @@ void drawViewportPanel(AppContext& ctx) {
         ImGui::SameLine();
         if (ImGui::Button("Delete")) deletePart(ctx);
         ImGui::EndDisabled();
-        tooltip("Delete the selected part (Delete key). Ctrl+Z brings it back.");
+        tooltip("Delete the selected part (Delete).");
         ImGui::SameLine();
         if (!ctx.project.parts.empty()) {
             Part& part = ctx.project.parts[static_cast<std::size_t>(std::clamp(ctx.selectedPart, 0, static_cast<int>(ctx.project.parts.size()) - 1))];
@@ -1450,8 +1438,7 @@ void drawViewportPanel(AppContext& ctx) {
                 ctx.markEdited();
             }
         }
-        tooltip("Mirror: the selected part gets a twin on the other side of the centre line (wings, tails).\n"
-                "Off for a part that sits on the centre line, like a fin.");
+        tooltip("Adds a twin on the other side.");
     }
     ImGui::Dummy(ImVec2(0.0f, 2.0f));
 
@@ -1742,16 +1729,15 @@ void drawResultsPanel(AppContext& ctx) {
         resultsRow(ctx, "Pressure", format("%.3f", r.air.pressure / 1000.0), "kPa", "ISA 1976");
         resultsRow(ctx, "Density", format("%.4f", r.air.density), "kg/m³", "Ideal gas", "");
         resultsRow(ctx, "Viscosity", format("%.4f", r.air.viscosity * 1e6), "µPa·s", "Sutherland",
-                   "Dynamic viscosity of air: how 'sticky' it is.");
+                   "How sticky the air is.");
         resultsRow(ctx, "Speed of sound", format("%.2f", r.air.speedOfSound * ctx.settings.units.perSpeed()), ctx.settings.units.speedName(), "√(γRT)");
 
         resultsSection("Flow");
         resultsRow(ctx, "Airspeed", format("%.2f", c.airspeed * ctx.settings.units.perSpeed()), ctx.settings.units.speedName(), "Input");
         resultsRow(ctx, "Dynamic pressure", format("%.2f", r.dynamicPressure), "Pa", "½ρV²",
-                   "The pressure the moving air could exert if stopped. Forces scale with it.");
+                   "The push of the moving air.");
         resultsRow(ctx, "Reynolds (MAC)", bigNumber(r.reynoldsMac), "-", "ρVc/μ",
-                   "Ratio of inertial to viscous forces, using the mean aerodynamic chord.\n"
-                   "It decides where the airflow turns turbulent, so it changes drag and stall.");
+                   "Speed and size, compared with how sticky the air is.");
         resultsRow(ctx, "Reynolds (root)", bigNumber(r.reynoldsRoot), "-", "ρVc/μ");
         resultsRow(ctx, "Reynolds (tip)", bigNumber(r.reynoldsTip), "-", "ρVc/μ");
         resultsRow(ctx, "Mach number", format("%.4f", r.mach), "-", "V / a");
@@ -1769,20 +1755,20 @@ void drawResultsPanel(AppContext& ctx) {
             resultsRow(ctx, "Lift", "--", "N", "");
         } else {
             resultsRow(ctx, "Lift", force(a.lift, 2), "N", format(a.lift < 1e4 ? "≈ %.2f kg" : "≈ %.0f kg", a.lift / 9.80665).c_str(),
-                       "The kg figure is the mass this lift can hold up.");
+                       "The mass this lift can hold up.");
             resultsRow(ctx, "Drag", force(a.drag, 3), "N", "", "");
             resultsRow(ctx, "  from lift (induced)", force(a.inducedDrag, 3), "N", "",
-                       "Drag that comes with making lift: the swirl shed from the tips. Longer, slimmer wings make less.");
+                       "Comes with making lift. Less with a longer wing.");
             resultsRow(ctx, "  from the surface (profile)", force(a.profileDrag, 3), "N", "",
-                       "Skin friction plus the pressure drag of the air leaving the surface.");
+                       "Friction and pressure drag.");
             resultsRow(ctx, "Lift / drag", std::abs(a.drag) > 1e-9 ? format("%.1f", a.lift / a.drag) : "-", "-", "",
-                       "How efficient the design is: a glider with L/D 20 travels 20 m forward for every 1 m it sinks.");
+                       "Lift for each newton of drag.");
             resultsRow(ctx, "Lift coefficient CL", format("%.3f", a.cl), "-", "on wing area");
             resultsRow(ctx, "Drag coefficient CD", format("%.4f", a.cd), "-", "on wing area");
             resultsRow(ctx, "Pitching moment", force(a.pitchingMoment, 3), "N·m", format("Cm %.3f", a.cm).c_str(),
-                       "Twisting force of the whole design about the main wing's quarter chord. Negative = nose down.");
+                       "How hard the air turns the nose. Negative is nose down.");
             resultsRow(ctx, "Stalling", a.stalledShare > 0.02 ? format("%.0f %% of span", 100.0 * a.stalledShare) : "no", "", "",
-                       "Where the air has started to leave the wing's upper surface. Lift stops rising and drag climbs.");
+                       "How much of the wing has stalled.");
         }
         ImGui::EndTable();
     }
@@ -2207,14 +2193,7 @@ void stressScale(const AppContext& ctx, ImDrawList* dl, ImVec2 corner, float hei
 }
 
 const char* kFlowLinesHelp =
-    "Colours show the air's pressure, as in a CFD program (scale at the top right, in pascals\n"
-    "above or below the pressure of the still air around):\n"
-    "  red = pressing harder (where the air runs into the nose), green = normal, blue = suction.\n"
-    "The dark lines follow the air.\n\n"
-    "Lift is the difference: suction over the wing (blue) and more pressure under it (green-yellow)\n"
-    "push the wing up. More blue on top, more lift.\n"
-    "Lines squeeze together where the air speeds up (lower pressure) and spread apart where it slows.\n"
-    "Past the stall, a dark patch behind the wing is the dead, swirling air that makes the drag climb.";
+    "Colour: red is high pressure, green is normal, blue is suction.\nLines: the paths of the air.\nA dark patch behind the wing is stalled air.";
 
 // "(?) Colours" under a tunnel picture. Its help only shows when you point at it.
 void pictureHelp(AppContext& ctx, ImVec2 pictureEnd, float captionY, const char* help) {
@@ -2706,13 +2685,7 @@ void drawAirframe3d(AppContext& ctx, const glm::dvec3& pivot, double alphaDeg, d
     dl->AddText(capPos, IM_COL32(200, 205, 215, 230), "Left drag: turn     Right drag: move     Wheel: zoom     F: fit");
     dl->PopClipRect();
     pictureHelp(ctx, end, capPos.y,
-                "The whole design in the wind, coloured by the pressure on its skin (scale at the top right, in pascals):\n"
-                "  red = the air presses hard (where it runs into the nose), green = normal, blue = suction.\n"
-                "The lines show the air's speed (scale at the top left): orange = faster than the wind, blue = slower.\n"
-                "Each line of air meets the wing's front edge and parts: half goes over the top, half underneath.\n"
-                "Behind the wing the air is pushed down, which is the lift, and it curls up round the tips.\n"
-                "Past the stall the top lines leave the wing before its back edge.\n"
-                "The small dots move with the air in slow motion. They get over the top first: the air is faster there.");
+                "Plane: red is high pressure, green is normal, blue is suction.\nLines: orange is faster than the wind, blue is slower.");
 }
 
 void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double alphaDeg, double speed, ImVec2 size) {
@@ -2951,28 +2924,11 @@ void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double al
     dl->AddText(capPos, IM_COL32(200, 205, 215, 230), kCaptions[static_cast<int>(view)]);
     dl->PopClipRect();
     static const char* kHelp[kTunnelViewCount] = {
-        "The whole design from the side, tilted to its pitch, in the wind.\n"
-        "The plane is coloured by the pressure on its skin, as in a CFD program\n"
-        "(scale at the top right, in pascals above or below the still air's pressure):\n"
-        "  red = the air presses hard (where it runs into the nose), green = normal, blue = suction.\n"
-        "Lift is the difference between the wing's two sides: suction on top, more pressure underneath.\n"
-        "Each line follows the air down the middle of the plane. Its colour is the air's speed\n"
-        "(scale at the top left): orange = faster than the wind, blue = slower.\n\n"
-        "The small dots ride with the air in slow motion: faster wind, faster dots.\n"
-        "The lines keep their shape at any speed (faster air takes the same paths); it just pushes harder,\n"
-        "so lift and drag grow with the speed squared. Changing the pitch is what bends the lines.",
+        "Plane: red is high pressure, green is normal, blue is suction.\nLines: orange is faster than the wind, blue is slower.",
         nullptr,
-        "From above: the pressure on the top of the plane (scale in pascals) and a sheet of lines just over the wing.\n"
-        "The top of the wing is blue: suction, strongest just behind the front edge. That's most of the lift.\n"
-        "Near the tips the lines bend inwards, drawn towards the tip swirls.",
-        "From below: the pressure on the underside (scale in pascals) and a sheet of lines just under the wing.\n"
-        "Under the wing the pressure is higher than on top (greener), pushing it up.\n"
-        "Near the tips the lines bend outwards, round the tips.",
-        "The air just behind the wing tips, seen along the wind: only its sideways and up-and-down motion, slowed down.\n"
-        "Each tip leaves a swirl (a tip vortex): high-pressure air under the wing rolls up round the tip to the top.\n"
-        "Colour = how fast it moves (scale at the top right): red at the tips, where it swirls hardest.\n"
-        "Between the tips the air goes down: that's the wing pushing air down to make lift.\n"
-        "More lift (more pitch, or a slower plane of the same weight) means stronger swirls.",
+        "Plane: red is high pressure, green is normal, blue is suction.\nLines: orange is faster than the wind, blue is slower.",
+        "Plane: red is high pressure, green is normal, blue is suction.\nLines: orange is faster than the wind, blue is slower.",
+        "The swirls behind the wing tips. Red spins fastest.",
         nullptr};
     const char* help = kHelp[static_cast<int>(view)] ? kHelp[static_cast<int>(view)]
                                                      : kHelp[view == TunnelView::RightSide ? 0 : 4];
@@ -2997,14 +2953,14 @@ void drawLiveAir(AppContext& ctx) {
         ctx.markEdited();
         if (t) ctx.tunnelRestart = true;
     }
-    tooltip("Normal: about 4 million cells. Fine: about 12 million cells, sharper but about 3x slower.");
+    tooltip("Fine is sharper, but about 3x slower.");
     ImGui::SameLine();
     if (!t) {
         if (ImGui::Button("Start")) {
             ts.testCase = 2;
             ctx.tunnelRestart = true;
         }
-        tooltip("Start the particle tunnel (Space).");
+        tooltip("Start (Space).");
     } else {
         if (ImGui::Button(t->running ? "Pause" : "Run", ImVec2(60.0f * s, 0))) t->running = !t->running;
         tooltip("Run or pause (Space).");
@@ -3021,7 +2977,7 @@ void drawLiveAir(AppContext& ctx) {
             ctx.markEdited();
         }
         valueAtCursor("Cut at %.0f%% of span", pct);
-        tooltip("Where the picture cuts the wing: 0% = the middle (root), 100% = the tip.");
+        tooltip("0% is the root, 100% is the tip.");
     }
 
     if (!t) {
@@ -3045,8 +3001,7 @@ void drawLiveAir(AppContext& ctx) {
     }
     const float tw = static_cast<float>(t->textureWidth()), th = static_cast<float>(t->textureHeight());
     ImGui::Image(static_cast<ImTextureID>(t->picture()), ImVec2(w, h), ImVec2(crop.x0 / tw, crop.v1 / th), ImVec2(crop.x1 / tw, crop.v0 / th));
-    tooltip("Colour: how fast the air moves (dark = slow, pale yellow = fastest).\n\n"
-            "The thin pale lines follow the air.");
+    tooltip("Colour: how fast the air moves. Dark is slow, pale yellow is fastest.");
     {
         const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
         ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -3093,15 +3048,13 @@ void drawLiveAir(AppContext& ctx) {
             ImGui::TableHeadersRow();
             resultsRow(ctx, "Simulated time", format("%.3f", t->simulatedTime()), "s",
                        settled ? "settled: the numbers hold steady" : "settling...",
-                       "Numbers settle once the air has moved about 10 chord lengths past the wing; after that they stay\n"
-                       "about the same. That steady value is the answer.");
+                       "The numbers hold steady once it has settled.");
             static const char* kThickAir =
-                "To fit on a laptop the particle tunnel runs 'thick air' (Reynolds number about 1,000 instead of the\n"
-                "real one), so it makes less lift and more drag than the real wing. Real-speed numbers: the Real speed view.";
+                "Live air is thicker than real air, so it has less lift and more drag.";
             resultsRow(ctx, "Lift", format("%.2f", t->liftN()), "N", "in thick air", kThickAir);
             resultsRow(ctx, "Drag", format("%.3f", t->dragN()), "N", "in thick air", kThickAir);
             resultsRow(ctx, "Real speed, for comparison", format("%.2f", ctx.aero.lift), "N", format("drag %.3f N", ctx.aero.drag).c_str(),
-                       "The wing engine's answer at the real speed and air.");
+                       "From Real speed.");
             ImGui::EndTable();
         }
         if (ctx.tunnelStale) ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.35f, 1.0f), "The design changed since this run started. Press Reset to test the new one.");
@@ -3258,7 +3211,7 @@ void drawTunnelPanel(AppContext& ctx) {
             double typed = 0.0;
             if (readNumber(text, typed)) change(typed);
         }
-        tooltip("Click to type a value, then press Enter. The mouse wheel steps it up or down.");
+        tooltip("Click to type a value.");
         wheel();
         if (unitPicker) {
             ImGui::SameLine(0.0f, 2.0f * s);
@@ -3270,23 +3223,19 @@ void drawTunnelPanel(AppContext& ctx) {
     const auto speedPicker = [&] { speedUnitButton(ctx); };
     const auto heightPicker = [&] { heightUnitButton(ctx); };
     condition("Airspeed", cond.airspeed, shownSpeed, 1.0, airframe ? 280.0 : 120.0, "%.1f", 0.5, 300.0, 1.0, 50.0f,
-              "How fast the air flows past (the same as flying at this speed).", units.perSpeed(), speedPicker);
+              "How fast the air flows past.", units.perSpeed(), speedPicker);
     condition("Pitch", cond.angleOfAttack, shownPitch, -10.0, 25.0, "%.1f°", -20.0, 25.0, 0.5, 50.0f,
-              "How far the nose is tilted up into the wind (the angle of attack). Somewhere around 15-20 degrees the wing stalls.");
+              "The angle of attack.");
     condition("Altitude", cond.altitude, shownAltitude, 0.0, 15000.0, "%.0f", -500.0, 20000.0, units.height == HeightUnit::Feet ? 500.0 : 100.0, 50.0f,
-              "Height above sea level. Higher up the air is thinner (lower pressure and density), so the same\n"
-              "wing at the same speed makes less lift and less drag.", units.perHeight(), heightPicker);
+              "Height above sea level. Higher air is thinner.", units.perHeight(), heightPicker);
     ImGui::EndDisabled();
     markEnd(ctx, "tunnel.controls", controlsStart);
 
     if (!airframe) {
         static const char* kModes[] = {"Real speed", "Live air"};
         static const char* kModeHelp[] = {
-            "Lift and drag at the real speed and air, from the wing engine (vortex lattice + airfoil boundary layers).\n"
-            "Updates instantly as you change anything.",
-            "The particle wind tunnel on the graphics card: the air simulated as packets of particles.\n"
-            "Shows the swirls and the wake as they form. It runs 'thick air' to fit on a laptop, so its numbers\n"
-            "are lower than the real ones."};
+            "Lift and drag at the real speed.",
+            "Shows the air moving and the wake forming.\nIts numbers are lower than the real ones."};
         int mode = ctx.tunnelLive ? 1 : 0;
         if (switchButtons(ctx, "mode", mode, kModes, kModeHelp, 2, 92.0f)) ctx.tunnelLive = mode == 1;
         if (ctx.tunnelLive) {
@@ -3298,8 +3247,8 @@ void drawTunnelPanel(AppContext& ctx) {
 
     if (project.empty()) {
         ImGui::Spacing();
-        ImGui::TextWrapped(airframe ? "The design is empty. Add a body or a wing (Design panel > Add part) to test it here."
-                                    : "The design is empty. Add a wing (Design panel > Add part) to test it here.");
+        ImGui::TextWrapped(airframe ? "Add a body or a wing to test it here."
+                                    : "Add a wing to test it here.");
         ImGui::End();
         return;
     }
@@ -3324,13 +3273,13 @@ void drawTunnelPanel(AppContext& ctx) {
     const float linesW = ImGui::CalcTextSize("Lines").x + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x;
     if (airframe) {
         static const char* kViews[] = {"3D", "Left side", "Right side", "Top", "Bottom", "Nose", "Back"};
-        static const char* kViewHelp[] = {"The plane in 3D with the air passing over and under the wing. Turn it with the mouse.",
-                                          "From the left: air flows left to right, round the middle of the plane.",
-                                          "From the right: air flows right to left.",
-                                          "From above, with a sheet of air just over the wing.",
-                                          "From below, with a sheet of air just under the wing.",
-                                          "From the front: how the air swirls just behind the wing (the wing-tip swirls).",
-                                          "From behind: how the air swirls just behind the wing (the wing-tip swirls)."};
+        static const char* kViewHelp[] = {"Turn it with the mouse.",
+                                          "From the left.",
+                                          "From the right.",
+                                          "From above.",
+                                          "From below.",
+                                          "The swirls behind the wing tips, from the front.",
+                                          "The swirls behind the wing tips, from behind."};
         const ImVec2 viewsStart = markStart();
         const float room = (ImGui::GetContentRegionAvail().x - linesW - 10.0f * s) / static_cast<float>(IM_ARRAYSIZE(kViews)) - s;
         int view = ctx.tunnel3d ? 0 : 1 + std::clamp(ctx.tunnelView, 0, kTunnelViewCount - 1);
@@ -3367,11 +3316,7 @@ void drawTunnelPanel(AppContext& ctx) {
         }
         if (pic.ok && strip) {
             pictureHelp(ctx, ImVec2(picPos.x + picW, picPos.y + picH), picPos.y + picH - ImGui::GetTextLineHeight() - 6.0f * s,
-                        "The wing's airfoil in the wind, at the real speed.\n"
-                        "The colour is the air's pressure (scale at the top right, in pascals above or below the still air's):\n"
-                        "  red = pressing hard, green = normal, blue = suction.\n"
-                        "The thin lines are paths the air takes. They squeeze together over the top where the air speeds up.\n"
-                        "A dark area behind the wing is air that has left the surface: the wing is stalling.");
+                        "Colour: red is high pressure, green is normal, blue is suction.\nLines: the paths of the air.\nA dark patch behind the wing is stalled air.");
         }
     }
 
@@ -3439,32 +3384,32 @@ void drawTunnelPanel(AppContext& ctx) {
         ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch, 0.9f);
         const double holds = now.lift / 9.80665;
         resultsRow(ctx, "Lift it can hold", holds >= 10000.0 ? format("%.1f", holds / 1000.0) : tunnelNumber(holds), holds >= 10000.0 ? "t" : "kg", "",
-                   "The mass this much lift could keep up against gravity (t = tonnes, 1,000 kg).");
+                   "The mass this lift can hold up.");
         if (engineCount(project) > 0) {
             const double thrust = totalThrust(project, flowNow.speed, flowNow.density, sound);
             resultsRow(ctx, "Thrust", tunnelNumber(thrust), "N", (std::to_string(engineCount(project)) + (engineCount(project) == 1 ? " engine" : " engines")).c_str(),
-                       "Forward push from the engines at this speed and height. A propeller pushes hardest standing still.");
+                       "The engines' push at this speed and altitude.");
             resultsRow(ctx, "Thrust - drag", (thrust >= now.drag ? "+" : "") + tunnelNumber(thrust - now.drag), "N", thrust >= now.drag ? "speeds up" : "slows down",
-                       "More thrust than drag: the plane speeds up (or can climb). Less: it slows down.");
+                       "Above zero it can speed up or climb.");
         }
         if (flies) {
             const bool feet = units.height == HeightUnit::Feet;
             if (flight.hasEngines) {
                 resultsRow(ctx, "Climb", flight.canHoldUp ? format(feet ? "%+.0f" : "%+.1f", flight.climbRate * units.perClimb()) : "too slow", flight.canHoldUp ? units.climbName() : "",
                            flight.canHoldUp ? format(withUnit(feet ? "best %.0f" : "best %.1f", units.climbName()).c_str(), flight.bestClimb * units.perClimb()).c_str() : "",
-                           "How fast it can climb at this speed with full power (negative: it sinks).");
+                           "At this speed, with full power.");
             } else {
-                resultsRow(ctx, "Sink rate", format(feet ? "%.0f" : "%.2f", flight.sinkRate * units.perClimb()), units.climbName(), "", "How fast it comes down in its best glide.");
+                resultsRow(ctx, "Sink rate", format(feet ? "%.0f" : "%.2f", flight.sinkRate * units.perClimb()), units.climbName(), "", "In its best glide.");
             }
-            if (flight.canHoldUp) resultsRow(ctx, "Pitch to fly level", format("%.1f", flight.angleNeeded), "°", "", "The pitch that makes lift equal to the weight at this speed.");
+            if (flight.canHoldUp) resultsRow(ctx, "Pitch to fly level", format("%.1f", flight.angleNeeded), "°", "", "Where lift equals the weight.");
         }
         resultsRow(ctx, "Air density", format("%.4f", flowNow.density), "kg/m³", format("%.0f%% of sea level", 100.0 * flowNow.density / 1.225).c_str(),
-                   "How heavy the air is. Standard atmosphere (ISA 1976) at the chosen altitude, plus the temperature offset in Properties.");
+                   "At this altitude.");
         resultsRow(ctx, "Dynamic pressure", format("%.2f", 0.5 * flowNow.density * flowNow.speed * flowNow.speed), "Pa", "",
-                   "The pressure the moving air could exert if stopped. Forces scale with it.");
+                   "The push of the moving air.");
         resultsRow(ctx, "Reynolds number (mean chord)", bigNumber(flowNow.speed * ctx.results.geometry.meanAeroChord / flowNow.kinematicViscosity), "", "",
-                   "Ratio of inertial to viscous forces, using the mean aerodynamic chord.\nIt decides where the airflow turns turbulent, so it changes drag and stall.");
-        resultsRow(ctx, "Wing area", format(ctx.results.referenceArea < 10.0 ? "%.5f" : "%.3f", ctx.results.referenceArea), "m²", "", "The main wing seen from above, both sides together.");
+                   "Speed and size, compared with how sticky the air is.");
+        resultsRow(ctx, "Wing area", format(ctx.results.referenceArea < 10.0 ? "%.5f" : "%.3f", ctx.results.referenceArea), "m²", "", "The main wing, seen from above.");
         ImGui::EndTable();
     }
     if (airframe && project.mass <= 0.0) ImGui::TextDisabled("No mass set.");
@@ -3509,7 +3454,7 @@ void drawGraphsPanel(AppContext& ctx) {
     ImGui::SameLine(0.0f, 5.0f * s);
     ImGui::SetNextItemWidth(82.0f * s);
     if (ImGui::Combo("##sweepWhat", &ts.testWhat, kWhat, 3)) ctx.markEdited();
-    tooltip("What the graphs run along. The other two stay where the sliders in the wind tunnel are.");
+    tooltip("What changes in the test.");
     const int w = std::clamp(ts.testWhat, 0, 2);
     static constexpr double kLo[3] = {-20.0, 0.5, -500.0}, kHi[3] = {25.0, 300.0, 20000.0};
     static constexpr float kSpeed[3] = {0.1f, 0.2f, 20.0f};
@@ -3549,7 +3494,7 @@ void drawGraphsPanel(AppContext& ctx) {
             ctx.showTunnel = true;  // to watch it
             ctx.focusPanel = kTunnelWindow;
         }
-        tooltip("Play the change in the wind tunnel and record lift and drag.");
+        tooltip("Plays the test in the wind tunnel.");
     } else if (ImGui::Button("Stop")) {
         test.stop();
         ctx.tunnelTestKey.clear();
@@ -3568,10 +3513,10 @@ void drawGraphsPanel(AppContext& ctx) {
     sameLineIfFits(ImGui::CalcTextSize("Export CSV").x + 2.0f * ImGui::GetStyle().FramePadding.x);
     ImGui::BeginDisabled(sweep.empty());
     if (ImGui::Button("Export CSV")) ctx.exportRequest = 1;
-    tooltip("Save the points on the graphs as a spreadsheet file (opens in Excel or Google Sheets).");
+    tooltip("Opens in Excel or Google Sheets.");
     sameLineIfFits(ImGui::CalcTextSize("Export JSON").x + 2.0f * ImGui::GetStyle().FramePadding.x);
     if (ImGui::Button("Export JSON")) ctx.exportRequest = 2;
-    tooltip("Save the points on the graphs, with the test's settings, as a JSON file (for scripts and other programs).");
+    tooltip("For scripts and other programs.");
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     {
@@ -3808,15 +3753,15 @@ void drawBalancePanel(AppContext& ctx) {
         };
         const std::string none = "None";
         row("Stable", st.margin < 0.0 ? "No" : st.margin < 0.05 ? "Barely" : "Yes", "", "Whether the nose comes back by itself after a gust.");
-        row("Margin", format("%.1f", 100.0 * st.margin), "% chord", "How far the neutral point is behind the balance point, in mean chords.\nMost planes fly with 5 to 25%.");
+        row("Margin", format("%.1f", 100.0 * st.margin), "% chord", "Most planes fly with 5 to 25%.");
         row("Balance point", fromNose(mass.centre.x), lengthUnit, "Behind the nose.");
         row("Neutral point", fromNose(st.neutralX), lengthUnit, "Behind the nose.");
-        row("Hands-off pitch", st.trimPitch ? format("%.1f", *st.trimPitch) : none, st.trimPitch ? "°" : "", "The pitch it settles at by itself, with the tail as it is.");
+        row("Hands-off pitch", st.trimPitch ? format("%.1f", *st.trimPitch) : none, st.trimPitch ? "°" : "", "The pitch it settles at by itself.");
         row("Hands-off speed", st.trimSpeed ? format("%.1f", *st.trimSpeed * units.perSpeed()) : none, st.trimSpeed ? units.speedName() : "", "The speed at which that pitch holds it level.");
         if (const auto tilt = tailTilt(project)) {
             row("Tail tilt now", format("%.1f", *tilt), "°", "The tail's incidence, in Properties.");
             row("Tail tilt to fly level", st.tailTilt ? format("%.1f", *st.tailTilt) : none, st.tailTilt ? "°" : "",
-                "For level flight at this airspeed and altitude, hands off.\nNone: too slow, or more than 15° is needed.");
+                "At this airspeed and altitude.\nNone: too slow, or more than 15° is needed.");
         }
         ImGui::EndTable();
     }
@@ -4097,9 +4042,9 @@ void drawStructurePanel(AppContext& ctx) {
             project.spar.material = static_cast<WingMaterial>(kind);
             ctx.markEdited();
         }
-        propertyRow("Spar width", "Of the two flat caps under the skin, as a share of the chord.\nLight planes about 10%, airliners about 40%.");
+        propertyRow("Spar width", "Share of the chord. Light planes about 10%, airliners about 40%.");
         if (dragScaled("sparWidth", &project.spar.width, 100.0, 0.1, 2.0, 60.0, "%.0f %%")) ctx.markEdited();
-        propertyRow("Spar thickness", "Of each cap where the wing meets the body. They thin out towards the tip.");
+        propertyRow("Spar thickness", "Where the wing meets the body.");
         if (dragScaled("sparCap", &project.spar.cap, 1000.0, 0.02, 1000.0 * kThinnestCap, 1000.0 * thickestCap(project), "%.1f mm")) ctx.markEdited();
         ImGui::EndTable();
     }
@@ -4462,17 +4407,13 @@ void drawDialogs(AppContext& ctx) {
     ImGui::SetNextWindowPos(centre, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(520, 0), ImGuiCond_Appearing);
     if (ImGui::BeginPopupModal("Getting started", nullptr, ImGuiWindowFlags_NoResize)) {
-        ImGui::TextWrapped("Aerowright is a wind tunnel for airfoils and airframes: it works out their lift and drag.");
+        ImGui::BulletText("Airfoil section: one wing on its own.");
+        ImGui::BulletText("Airframe section: a whole aircraft.");
+        ImGui::BulletText("Left: the parts and their settings.");
+        ImGui::BulletText("Middle: the wind tunnel and the 3D editor.");
+        ImGui::BulletText("Right: the tests and their graphs.");
         ImGui::Spacing();
-        ImGui::BulletText("Airfoil section: design a wing and test it. Put on a plane sends it to the Airframe section.");
-        ImGui::BulletText("Airframe section: a body with tails, your wing, and engines that move with the wing.");
-        ImGui::BulletText("Wind Tunnel (middle): the air around the design, with its lift and drag at your speed, pitch and altitude.");
-        ImGui::BulletText("Tests (right): graphs of lift and drag as the pitch, airspeed or altitude changes.");
-        ImGui::BulletText("Design and Properties (left): the parts, and every number of the selected one.");
-        ImGui::BulletText("3D Editor (middle tab): drag the dots to shape a part. Left drag orbits, right drag pans.");
-        ImGui::BulletText("File > Save (Ctrl+S) keeps a design. View > Reset layout puts the panels back.");
-        ImGui::Spacing();
-        ImGui::TextDisabled("Help > Tutorial walks through every box; Help > Guide to every value explains each one. F1 lists the keys.");
+        ImGui::TextDisabled("Help > Tutorial shows each of them.");
         ImGui::Spacing();
         if (ImGui::Button("Close", ImVec2(120, 0))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();

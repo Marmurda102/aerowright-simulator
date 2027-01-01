@@ -21,7 +21,7 @@
 <div class="page-top"><div class="bar"><a class="name" href="index.html"><picture><source media="(max-width: 840px)" srcset="images/icon.svg" width="38" height="38"><img src="images/logo.svg" alt="Aerowright" width="246" height="38"></picture></a><nav><a href="index.html">Home</a><a href="download.html">Download</a><a href="handbook.html">Handbook</a><a href="documentation.html">Documentation</a><a href="about.html">About</a></nav></div></div>
 <main class="report">
 <h1>Validation</h1>
-<p>Aerowright's results are compared here with published wind tunnel tests, most of them by NASA and its predecessor, NACA. Each airfoil, wing or aircraft was built in Aerowright and run at the same pitch and Reynolds number as the real test. In the graphs, lines are Aerowright and points are measurements, unless the axes say otherwise.</p>
+<p>Aerowright next to published wind tunnel tests, most of them by NASA and NACA. In the graphs, lines are Aerowright and points are measurements, unless the axes say otherwise.</p>
 
 <h2>Summary</h2>
 <div class="scroll"><table>
@@ -36,42 +36,42 @@
 <tr><td>Complete aircraft, light twin</td><td>0.03</td><td>+35%</td><td>−34%</td></tr>
 <tr><td>Complete aircraft, light single</td><td>0.28</td><td>+21%</td><td>−45%</td></tr>
 </tbody></table></div>
-<p><b>How the percent error is worked out:</b> Aerowright's value minus the measured value, divided by the measured value. If a real wing has 100 N of drag and Aerowright gives 93 N, the error is −7%. A plus sign means Aerowright is too high, a minus sign too low. The text under each graph says what its error is of.</p>
-<p>Lift is compared at the same pitch, below the stall, and drag at the same lift or pitch. Differences in lift are given as a lift coefficient, because a percentage means little where lift is close to zero. For scale, most wings here stall at a lift coefficient between 1.2 and 1.6.</p>
+<p>The percent error is Aerowright's value minus the measured value, divided by the measured value. A minus sign means Aerowright is too low.</p>
+<p>Lift is compared at the same pitch, below the stall, and drag at the same lift or pitch. Differences in lift are given as a lift coefficient. Most wings here stall between 1.2 and 1.6.</p>
 <ul>
 <li><b>Reliable:</b> lift of airfoils and wings below the stall, up to about 16% thick.</li>
 <li><b>Good estimates:</b> their maximum lift and drag above a Reynolds number of about 200,000, the stability of an aircraft, and how far a wing bends.</li>
-<li><b>Optimistic:</b> drag and maximum lift of a complete aircraft. The real aircraft has more drag and stalls sooner.</li>
+<li><b>Optimistic:</b> drag and maximum lift of a complete aircraft.</li>
 </ul>
 
 <h2>Terms</h2>
 <div class="scroll"><table>
 <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
 <tbody>
-<tr><td>Pitch</td><td>The angle between the wing or aircraft and the oncoming air (angle of attack).</td></tr>
-<tr><td>Lift and drag coefficients</td><td>Lift and drag divided by the wing's area and the pressure of the moving air, so that tests at different sizes and speeds can be compared.</td></tr>
-<tr><td>Maximum lift</td><td>The highest lift coefficient reached. Beyond it the wing stalls. It sets the stall speed.</td></tr>
+<tr><td>Pitch</td><td>The angle of attack.</td></tr>
+<tr><td>Lift and drag coefficients</td><td>Lift and drag with the size, speed and air divided out.</td></tr>
+<tr><td>Maximum lift</td><td>The highest lift coefficient before the wing stalls.</td></tr>
 <tr><td>Reynolds number</td><td>Size times speed, relative to how thick the air is. About 100,000 for a small model and several million for a light aircraft.</td></tr>
-<tr><td>Stability margin</td><td>How far the balance point is ahead of the point where the aircraft would stop being stable, as a share of the wing's chord (its width from front to back).</td></tr>
+<tr><td>Stability margin</td><td>How far the balance point is ahead of the neutral point, as a share of the wing's chord.</td></tr>
 </tbody></table></div>
 
 <h2>Airfoil at full-size speeds</h2>
-<p>The NACA 0012 is a symmetric airfoil, 12% as thick as it is long, and one of the most tested shapes in aviation. NASA measured it at a Reynolds number of 6 million, typical of a light aircraft.</p>
+<p>NACA 0012, a symmetric airfoil 12% thick. Measured by NASA at a Reynolds number of 6 million, typical of a light aircraft.</p>
 <div class="graphs"><figure><img src="images/graphs/naca-0012-lift.png" width="1400" height="920" loading="lazy" alt="Graph: NACA 0012: lift at each pitch"><figcaption>How much the airfoil lifts as it is pitched up. Up to 12° the line is never more than 0.02 from a point. <b>Error in maximum lift, the top of the curve: −8% (too low).</b></figcaption></figure><figure><img src="images/graphs/naca-0012-drag.png" width="1400" height="920" loading="lazy" alt="Graph: NACA 0012: drag at each amount of lift"><figcaption>How much drag comes with each amount of lift. <b>Average error in drag at the same lift: −7% (too low).</b></figcaption></figure></div>
 <p><b>Result:</b> lift below the stall is almost exact. The stall comes slightly early, and drag is a little low.</p>
 
 <h2>Airfoil at model-aircraft speeds</h2>
-<p>At small sizes and low speeds the air close to the surface behaves differently, and drag is harder to predict. The University of Illinois measured the NACA 2415 at the Reynolds numbers of model aircraft and small drones.</p>
+<p>NACA 2415, measured by the University of Illinois at the Reynolds numbers of model aircraft and small drones.</p>
 <div class="graphs"><figure><img src="images/graphs/naca-2415-lift-300k.png" width="1400" height="920" loading="lazy" alt="Graph: NACA 2415, Reynolds number 300,000: lift at each pitch"><figcaption>Average distance between the line and the points, up to 10°: 0.02. <b>Error in maximum lift: −1% (too low).</b></figcaption></figure><figure><img src="images/graphs/naca-2415-drag-300k.png" width="1400" height="920" loading="lazy" alt="Graph: NACA 2415, Reynolds number 300,000: drag at each pitch"><figcaption><b>Average error in drag at the same pitch: +3% (too high).</b></figcaption></figure><figure><img src="images/graphs/naca-2415-lift-100k.png" width="1400" height="920" loading="lazy" alt="Graph: NACA 2415, Reynolds number 100,000: lift at each pitch"><figcaption>Average distance between the line and the points, up to 10°: 0.02. <b>Error in maximum lift: −9% (too low).</b></figcaption></figure><figure><img src="images/graphs/naca-2415-drag-100k.png" width="1400" height="920" loading="lazy" alt="Graph: NACA 2415, Reynolds number 100,000: drag at each pitch"><figcaption><b>Average error in drag at the same pitch: −18% (too low).</b></figcaption></figure></div>
 <p><b>Result:</b> close at 300,000. The slower the air, the more the drag is underestimated. At a Reynolds number of 60,000 (not shown) it is 32% too low.</p>
 
 <h2>68 airfoils</h2>
-<p>In 1933, NACA published tests of a whole family of airfoils. This comparison shows whether Aerowright holds up across many shapes, not only a few. Each point is one airfoil.</p>
+<p>A family of airfoils tested by NACA in 1933. Each point is one airfoil.</p>
 <div class="graphs"><figure><img src="images/graphs/airfoils-most-lift.png" width="1400" height="920" loading="lazy" alt="Graph: Maximum lift coefficient of 68 airfoils"><figcaption>Each airfoil is placed by its measured maximum lift (across) and Aerowright's (up). On the dashed line the two are equal. Below it, Aerowright is too low. <b>Average error in maximum lift, airfoils 9 to 15% thick: −8% (too low).</b></figcaption></figure><figure><img src="images/graphs/airfoils-lift-slope.png" width="1400" height="920" loading="lazy" alt="Graph: Error in the lift gained per degree of pitch"><figcaption>For each airfoil: how much too fast (above 0) or too slowly (below 0) its lift grows with pitch in Aerowright. <b>Average error in lift per degree, airfoils 9 to 15% thick: +9% (too high).</b></figcaption></figure></div>
-<p><b>Result:</b> lift is a good estimate for airfoils 9 to 15% thick. For thicker ones it grows too fast with pitch. Drag is not compared, because the air in that tunnel was turbulent and raised it.</p>
+<p><b>Result:</b> lift is a good estimate for airfoils 9 to 15% thick. For thicker ones it grows too fast with pitch. Drag is not compared, because that tunnel's turbulent air raised it.</p>
 
 <h2>Tapered wings</h2>
-<p>A complete wing also loses lift and gains drag at its tips. NACA measured seven wings with a 15 ft span. The graphs show the first: aspect ratio 8 and 16% thick at the root.</p>
+<p>Seven wings with a 15 ft span, tested by NACA. The graphs show the first: aspect ratio 8 and 16% thick at the root.</p>
 <div class="graphs"><figure><img src="images/graphs/tapered-wing-lift.png" width="1400" height="920" loading="lazy" alt="Graph: Tapered wing: lift at each pitch"><figcaption><b>Error in maximum lift, the top of the curve: +2% (too high).</b></figcaption></figure><figure><img src="images/graphs/tapered-wing-drag.png" width="1400" height="920" loading="lazy" alt="Graph: Tapered wing: drag at each amount of lift"><figcaption><b>Average error in drag at the same lift: −11% (too low).</b></figcaption></figure></div>
 <div class="scroll"><table>
 <thead><tr><th>Aspect ratio</th><th>Root thickness</th><th>Maximum lift, measured</th><th>Aerowright</th><th>Difference</th><th>Maximum lift / drag, measured</th><th>Aerowright</th><th>Difference</th></tr></thead>
@@ -84,15 +84,15 @@
 <tr><td>10</td><td>18.4%</td><td>1.45</td><td>1.54</td><td>+6%</td><td>31.1</td><td>34.6</td><td>+11%</td></tr>
 <tr><td>12</td><td>22.1%</td><td>1.33</td><td>1.55</td><td>+17%</td><td>33.0</td><td>37.5</td><td>+14%</td></tr>
 </tbody></table></div>
-<p><b>Result:</b> maximum lift is close for wings up to 16% thick at the root and too high for thicker ones, where the real flow separates earlier than Aerowright predicts.</p>
+<p><b>Result:</b> maximum lift is close for wings up to 16% thick at the root, and too high for thicker ones.</p>
 
 <h2>Swept wings</h2>
-<p>Sweeping a wing back lowers its maximum lift. The reference is a chart from the US Air Force's design handbook (DATCOM), drawn from many tests.</p>
+<p>The reference is a chart from the US Air Force's design handbook (DATCOM).</p>
 <div class="graphs"><figure><img src="images/graphs/swept-wings.png" width="1400" height="920" loading="lazy" alt="Graph: Maximum lift against sweep"><figcaption>The most lift a swept wing makes, as a share of the same wing without sweep.</figcaption></figure></div>
-<p><b>Result:</b> Aerowright follows the chart, because this effect was taken from it. It confirms that the method works, but it is not independent evidence.</p>
+<p><b>Result:</b> Aerowright follows the chart, but the effect was taken from it, so this is not independent evidence.</p>
 
 <h2>Complete aircraft</h2>
-<p>This is the hardest test, because the body, engines, wing and tail all affect each other. NASA put two real light aircraft in its full-scale tunnel at Langley: a twin-engine and a single-engine aircraft, both with low wings. Both were built in Aerowright from the drawings in the reports and compared with the tests made without propellers.</p>
+<p>Two real light aircraft, tested by NASA in its full-scale tunnel without propellers. Both were built in Aerowright from the drawings in the reports.</p>
 <div class="graphs"><figure><img src="images/graphs/light-twin-lift.png" width="1400" height="920" loading="lazy" alt="Graph: Light twin: lift at each pitch"><figcaption>Average distance between the line and the points, up to 11°: 0.03. <b>Error in maximum lift: +35% (too high).</b></figcaption></figure><figure><img src="images/graphs/light-single-lift.png" width="1400" height="920" loading="lazy" alt="Graph: Light single: lift at each pitch"><figcaption>Average distance between the line and the points, up to 11°: 0.28. <b>Error in maximum lift: +21% (too high).</b></figcaption></figure><figure><img src="images/graphs/light-twin-drag.png" width="1400" height="920" loading="lazy" alt="Graph: Light twin: drag at each pitch"><figcaption><b>Average error in drag at the same lift: −34% (too low).</b> (The graph shows drag at the same pitch.)</figcaption></figure><figure><img src="images/graphs/light-single-drag.png" width="1400" height="920" loading="lazy" alt="Graph: Light single: drag at each pitch"><figcaption><b>Average error in drag at the same lift: −45% (too low).</b> (The graph shows drag at the same pitch.)</figcaption></figure></div>
 <div class="scroll"><table>
 <thead><tr><th></th><th>Light twin, measured</th><th>Aerowright</th><th>Light single, measured</th><th>Aerowright</th></tr></thead>
@@ -103,23 +103,23 @@
 <tr><td>Stability margin</td><td>21% of chord</td><td>23% of chord</td><td>21% of chord</td><td>24% of chord</td></tr>
 <tr><td>Pitch at which it balances</td><td>3.5°</td><td>−0.1°</td><td>14.3°</td><td>11.4°</td></tr>
 </tbody></table></div>
-<p><b>Lift:</b> the twin's lift is close until it starts to stall. The single's is too high at every pitch. Its airfoils are variants (NACA 4415R and 6410R) whose shape the report does not give, so the standard ones were used. That may be the reason.</p>
-<p><b>Drag and stall:</b> at the same lift, drag is 34 to 45% low on average. (The single's drag looks closer in the graph only because its lift is too high at each pitch.) Maximum lift is 21 to 35% high. Aerowright's aircraft are perfectly smooth. Real ones have gaps, rivets, windows and cooling air, and the flow separates early where the wing meets the body and engines. None of this is modelled.</p>
+<p><b>Lift:</b> the twin's is close until it starts to stall. The single's is too high at every pitch. The report does not give the shape of its airfoils (NACA 4415R and 6410R), so the standard ones were used.</p>
+<p><b>Drag and stall:</b> at the same lift, drag is 34 to 45% low on average. Maximum lift is 21 to 35% high. Gaps, rivets, windows and cooling air are not modelled.</p>
 <p><b>Stability:</b> the margin is within 3% of the chord for both aircraft. The pitch at which they balance is about 3 to 4° too low.</p>
-<p>The next graphs show the pitching moment, the tendency to turn the nose up (+) or down (−). A line that falls to the right means the aircraft is stable. Without the tail it is nearly flat: the tail provides the stability, and Aerowright predicts its effect to within 10%. The tests without a tail were made with the propellers turning at zero thrust.</p>
+<p>The next graphs show the pitching moment, the tendency to turn the nose up (+) or down (−). A line that falls to the right means the aircraft is stable. The tests without a tail were made with the propellers turning at zero thrust.</p>
 <div class="graphs"><figure><img src="images/graphs/light-twin-moment.png" width="1400" height="920" loading="lazy" alt="Graph: Light twin: pitching moment at each pitch"><figcaption>The steeper the line falls, the more stable the aircraft. <b>Error in how much the tail steepens it: −2% (too low).</b></figcaption></figure><figure><img src="images/graphs/light-single-moment.png" width="1400" height="920" loading="lazy" alt="Graph: Light single: pitching moment at each pitch"><figcaption>The steeper the line falls, the more stable the aircraft. <b>Error in how much the tail steepens it: +10% (too high).</b></figcaption></figure></div>
-<p>This comparison also exposed an error. In version 1.0.2 and earlier, drag caused by lift was too low for wings with both dihedral (raised tips) and incidence (a fixed nose-up angle). It was corrected in 1.0.3 and is now covered by an automatic test.</p>
+<p>This comparison also exposed an error, corrected in 1.0.3: drag caused by lift was too low for wings with both dihedral and incidence.</p>
 
 <h2>Stability with different tails</h2>
-<p>NACA tested a swept-wing model with bodies of three lengths and tails of different sizes and positions, 20 combinations in all. Each point is one combination. Lower values are more stable.</p>
+<p>A swept-wing model tested by NACA with 20 combinations of body and tail. Each point is one combination. Lower values are more stable.</p>
 <div class="graphs"><figure><img src="images/graphs/swept-tails.png" width="1400" height="920" loading="lazy" alt="Graph: Pitching moment gained per degree of pitch"><figcaption>On the dashed line the two are equal. The lower a point, the more stable that model. <b>Average difference in stability margin: 2% of the chord.</b></figcaption></figure></div>
 <p><b>Result:</b> the stability margin is within 2% of the chord on average and 8% at worst. The worst case is the longest body with no tail.</p>
 
 <h2>Wing bending</h2>
-<p>Aerowright treats the wing as a beam. The Technion in Israel built a very flexible wing, 0.55 m long, to test this kind of calculation: an aluminium strip with light plastic ribs around it. Weights were hung from its tip and the movement measured.</p>
+<p>A very flexible 0.55 m wing, built by the Technion in Israel: an aluminium strip with light plastic ribs. Weights were hung from its tip.</p>
 <div class="graphs"><figure><img src="images/graphs/wing-bending.png" width="1400" height="920" loading="lazy" alt="Graph: How far the tip of a 0.55 m wing moves"><figcaption><b>Average error in the tip's movement: +8% (too high).</b></figcaption></figure></div>
-<p><b>Result:</b> the error is 15% with the smallest weight and 4% with the largest, where the tip moves by half the wing's length. Only the metal strip was modelled. The ribs of the real wing make it a little stiffer.</p>
-<p>Before an airliner is certified, its wings are bent in the factory to 1.5 times the highest load expected in service. Three of these aircraft were rebuilt from their published span, wing area and mass.</p>
+<p><b>Result:</b> the error is 15% with the smallest weight and 4% with the largest. Only the metal strip was modelled, not the ribs.</p>
+<p>Airliner wings are bent in the factory to 1.5 times the highest load expected in service. These three were rebuilt from their published span, wing area and mass.</p>
 <div class="scroll"><table>
 <thead><tr><th>Aircraft</th><th>Load (times the highest in service)</th><th>Factory test</th><th>Aerowright</th><th>Difference</th></tr></thead>
 <tbody>
@@ -127,10 +127,10 @@
 <tr><td>Airbus A350&#45;900</td><td>1.50</td><td>more than 5.0 m</td><td>6.4 m</td><td>Not known</td></tr>
 <tr><td>Airbus A380</td><td>1.45</td><td>7.4 m</td><td>7.4 m</td><td>0%</td></tr>
 </tbody></table></div>
-<p>The structure inside these wings is not published. Aerowright gave each one the lightest spar that is strong enough, so the table shows that the bend is the right size, not that the wing is the same. The exact match for the A380 is partly chance. Its wing broke in this test, at 1.45 times instead of 1.5.</p>
+<p>The structure inside these wings is not published, so Aerowright gave each one the lightest spar that is strong enough. This checks the size of the bend, not the wing itself. The exact match for the A380 is partly chance. Its wing broke in this test.</p>
 
 <h2>Live air</h2>
-<p>Live air is a separate simulation that moves the air itself, cell by cell. It is used to show the flow, not to calculate the lift and drag above. It is checked against standard cases for this kind of simulation.</p>
+<p>Live air shows the flow and is not used for the lift and drag above. It is checked against standard cases.</p>
 <div class="scroll"><table>
 <thead><tr><th>Case</th><th>Published</th><th>Aerowright</th></tr></thead>
 <tbody>
@@ -143,7 +143,7 @@
 </tbody></table></div>
 
 <h2>What was fitted to data</h2>
-<p>The point where airfoils stall was tuned with published data for the NACA 0012, 2412, 2415 and 4412 at Reynolds numbers of 3 to 9 million, and the effect of sweep comes from DATCOM. Agreement in those areas is therefore expected. Lift below the stall, drag, low Reynolds numbers, complete aircraft, stability and wing bending were not fitted to any of these tests.</p>
+<p>The stall of airfoils was tuned with published data for the NACA 0012, 2412, 2415 and 4412 at Reynolds numbers of 3 to 9 million, and the effect of sweep comes from DATCOM, so agreement there is expected. Nothing else was fitted to these tests.</p>
 
 <h2>Limitations</h2>
 <ul>
