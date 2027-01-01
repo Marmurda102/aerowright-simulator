@@ -2376,7 +2376,7 @@ void drawSectionPicture(AppContext& ctx, const SectionPicture& pic, ImVec2 lo, I
                     to[k * toStride] = std::clamp(curve, std::min(p1, p2), std::max(p1, p2));
                 }
             };
-            for (float& v : speed) v = std::isnan(v) ? 0.0f : v;
+            for (float& v : speed) v = std::isfinite(v) ? std::clamp(v, -1000.0f, 1.0f) : 0.0f;
             std::vector<float> wide(static_cast<std::size_t>(kFineW) * pic.gh);
             for (int j = 0; j < pic.gh; ++j) stretch(&speed[static_cast<std::size_t>(j) * pic.gw], pic.gw, 1, &wide[static_cast<std::size_t>(j) * kFineW], kFineW, 1);
             fine.resize(static_cast<std::size_t>(kFineW) * kFineH);
