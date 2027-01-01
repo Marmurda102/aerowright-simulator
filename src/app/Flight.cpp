@@ -2,7 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <thread>
 #include <vector>
+
+#include "core/Parallel.h"
 
 namespace aw {
 namespace {
@@ -10,6 +14,33 @@ namespace {
 constexpr double kSeaLevelDensity = 1.225;
 constexpr double kG = 9.80665;
 constexpr double kPi = 3.14159265358979323846;
+
+// Some of the computer's cores stay free, so the window stays smooth.
+int coresToUse() { return std::clamp(static_cast<int>(std::thread::hardware_concurrency()) - 3, 1, 6); }
+
+// The lift and drag at each pitch, in order, until `next` says stop. The cores work on a few at once.
+void solveEach(const AeroModel& model, const aero::FlowConditions& flow, const std::vector<double>& pitches,
+               const std::function<bool(double, const aero::AeroResult&)>& next) {
+    const int atOnce = coresToUse();
+    for (std::size_t from = 0; from < pitches.size(); from += static_cast<std::size_t>(atOnce)) {
+        const int n = std::min(atOnce, static_cast<int>(pitches.size() - from));
+        std::vector<aero::AeroResult> results(static_cast<std::size_t>(n));
+        parallelFor(n, [&](int i) {
+            aero::FlowConditions f = flow;
+            f.alphaDeg = pitches[from + static_cast<std::size_t>(i)];
+            results[static_cast<std::size_t>(i)] = model.solve(f);
+        }, atOnce);
+        for (int i = 0; i < n; ++i) {
+            if (!next(pitches[from + static_cast<std::size_t>(i)], results[static_cast<std::size_t>(i)])) return;
+        }
+    }
+}
+
+std::vector<double> steps(double from, double to, double step) {
+    std::vector<double> out;
+    for (double a = from; step > 0.0 ? a <= to : a >= to; a += step) out.push_back(a);
+    return out;
+}
 
 }  // namespace
 
@@ -64,20 +95,19 @@ DragPolar computePolar(const AeroModel& model, const aero::FlowConditions& flow)
     std::vector<PolarPoint> pts;
     double best = -1e9;
     int falling = 0;
-    for (double a = -4.0; a <= 24.0; a += 1.0) {
-        aero::FlowConditions f = flow;
-        f.alphaDeg = a;
-        const aero::AeroResult r = model.solve(f);
-        if (!r.ok) return polar;
+    bool ok = true;
+    solveEach(model, flow, steps(-4.0, 24.0, 1.0), [&](double a, const aero::AeroResult& r) {
+        ok = r.ok;
+        if (!ok) return false;
         pts.push_back({a, r.cl, r.cd, r.cm});
         if (r.cl > best) {
             best = r.cl;
             falling = 0;
-        } else if (++falling >= 2) {
-            break;  // past the stall
+            return true;
         }
-    }
-    if (pts.size() < 5 || best <= 0.0) return polar;
+        return ++falling < 2;  // stop past the stall
+    });
+    if (!ok || pts.size() < 5 || best <= 0.0) return polar;
     polar.clMax = best;
     const PolarPoint& typical = *std::min_element(pts.begin(), pts.end(), [&](const PolarPoint& a, const PolarPoint& b) {
         return std::abs(a.cl - 0.7 * best) < std::abs(b.cl - 0.7 * best);
@@ -85,15 +115,13 @@ DragPolar computePolar(const AeroModel& model, const aero::FlowConditions& flow)
     {
         aero::FlowConditions f = flow;
         f.alphaDeg = typical.alpha;
-        polar.wingLoad = model.solve(f);
+        polar.wingLoad = model.solve(f, coresToUse());
         for (aero::StripResult& s : polar.wingLoad.strips) s.flow = {};  // only for drawing, and large
     }
-    for (double a = -8.0; a < -4.5; a += 2.0) {  // fast flight: only for the balance
-        aero::FlowConditions f = flow;
-        f.alphaDeg = a;
-        const aero::AeroResult r = model.solve(f);
+    solveEach(model, flow, {-8.0, -6.0}, [&](double a, const aero::AeroResult& r) {  // fast flight: only for the balance
         if (r.ok) polar.points.push_back({a, r.cl, r.cd, r.cm});
-    }
+        return true;
+    });
     polar.points.insert(polar.points.end(), pts.begin(), pts.end());
     // Fit simple curves to the part before the stall.
     double n = 0, sa = 0, sl = 0, saa = 0, sal = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
@@ -124,10 +152,7 @@ void addLowestLift(DragPolar& polar, const AeroModel& model, const aero::FlowCon
     polar.clMin = polar.alphaMin = 0.0;
     if (!polar.ok) return;
     double stalled = 0.0;
-    const auto lower = [&](double alpha) {
-        aero::FlowConditions f = flow;
-        f.alphaDeg = alpha;
-        const aero::AeroResult r = model.solve(f);
+    const auto lower = [&](double alpha, const aero::AeroResult& r) {
         if (!r.ok) return false;
         stalled = r.stalledShare;
         if (r.cl >= polar.clMin) return false;
@@ -138,14 +163,17 @@ void addLowestLift(DragPolar& polar, const AeroModel& model, const aero::FlowCon
     // Go two steps past the most lift, or until three quarters of the wing has stalled. Some
     // twisted wings still gain a little lift after that.
     int rising = 0;
-    for (double a = -6.0; a >= -30.0 && rising < 2; a -= 2.0) {
-        rising = lower(a) || polar.clMin == 0.0 ? 0 : rising + 1;
-        if (stalled >= 0.75) return;
-    }
+    solveEach(model, flow, steps(-6.0, -30.0, -2.0), [&](double a, const aero::AeroResult& r) {
+        rising = lower(a, r) || polar.clMin == 0.0 ? 0 : rising + 1;
+        return rising < 2 && stalled < 0.75;
+    });
+    if (stalled >= 0.75) return;
     const double best = polar.alphaMin;
     if (best < 0.0) {
-        lower(best - 1.0);
-        lower(best + 1.0);
+        solveEach(model, flow, {best - 1.0, best + 1.0}, [&](double a, const aero::AeroResult& r) {
+            lower(a, r);
+            return true;
+        });
     }
 }
 

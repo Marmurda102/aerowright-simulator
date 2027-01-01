@@ -16,7 +16,8 @@ ModelPicture::~ModelPicture() {
 
 bool ModelPicture::init(const std::filesystem::path& shaderDir) {
     return shader_.load(shaderDir / "picture.vert", shaderDir / "picture.frag") &&
-           airShader_.load(shaderDir / "airlines.vert", shaderDir / "airlines.frag");
+           airShader_.load(shaderDir / "airlines.vert", shaderDir / "airlines.frag") &&
+           backShader_.load(shaderDir / "backdrop.vert", shaderDir / "backdrop.frag");
 }
 
 void ModelPicture::setMesh(const Mesh& mesh) {
@@ -75,6 +76,9 @@ void ModelPicture::setAirLines(const std::vector<AirPiece>& pieces) {
     glEnableVertexAttribArray(2);
     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(AirPiece), reinterpret_cast<void*>(2 * sizeof(glm::vec4)));
     glVertexAttribDivisor(2, 1);
+    glEnableVertexAttribArray(3);
+    glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, sizeof(AirPiece), reinterpret_cast<void*>(2 * sizeof(glm::vec4) + sizeof(glm::vec2)));
+    glVertexAttribDivisor(3, 1);
     glBindVertexArray(0);
 }
 
@@ -85,11 +89,17 @@ void ModelPicture::render(int width, int height, const glm::mat4& mvp, const glm
     buffer_.bind();
     glClearColor(0.22f, 0.24f, 0.28f, 0.0f);  // see-through; the grey only tints the smoothed outline
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LEQUAL);
     glDisable(GL_CULL_FACE);
     glDisable(GL_BLEND);
     glDisable(GL_SCISSOR_TEST);
+    if (air) {  // the lines fade into the background, so it has to be there first
+        glDisable(GL_DEPTH_TEST);
+        backShader_.use();
+        glBindVertexArray(vao_);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
     shader_.use();
     shader_.set("uMvp", mvp);
     shader_.set("uModel", model);
@@ -100,9 +110,10 @@ void ModelPicture::render(int width, int height, const glm::mat4& mvp, const glm
     glBindVertexArray(vao_);
     glDrawElements(GL_TRIANGLES, indexCount_, GL_UNSIGNED_INT, nullptr);
     if (air && airCount_ > 0) {
-        // Smooths the edges of the lines.
-        glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-        glEnable(GL_SAMPLE_ALPHA_TO_ONE);
+        // Blended over the picture, so that the edges and the ends are smooth.
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
         airShader_.use();
         airShader_.set("uMvp", mvp);
         airShader_.set("uHalfSize", 0.5f * glm::vec2(static_cast<float>(width), static_cast<float>(height)));
@@ -114,8 +125,8 @@ void ModelPicture::render(int width, int height, const glm::mat4& mvp, const glm
         airShader_.set("uDistance", air->distance);
         glBindVertexArray(airVao_);
         glDrawArraysInstanced(GL_TRIANGLES, 0, 6, airCount_);
-        glDisable(GL_SAMPLE_ALPHA_TO_ONE);
-        glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
     }
     glBindVertexArray(0);
     buffer_.resolve();

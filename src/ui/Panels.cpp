@@ -4,6 +4,7 @@
 #include <array>
 #include <functional>
 #include <limits>
+#include <map>
 #include <cfloat>
 #include <cmath>
 #include <chrono>
@@ -32,6 +33,7 @@
 #include "app/Log.h"
 #include "app/Version.h"
 #include "platform/Paths.h"
+#include "core/Parallel.h"
 #include "core/Units.h"
 #include "ui/Layout.h"
 #include "ui/ViewCube.h"
@@ -280,7 +282,9 @@ void resultsRow(const AppContext& ctx, const char* quantity, const std::string& 
         tooltip(help);
     }
     ImGui::TableSetColumnIndex(1);
+    const float wordsBase = ImGui::GetFontBaked()->Ascent;
     ImGui::PushFont(ctx.fonts.mono, ctx.fonts.monoSize);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::round(wordsBase - ImGui::GetFontBaked()->Ascent));  // on the same line as the words
     textRightAligned(value);
     ImGui::PopFont();
     ImGui::TableSetColumnIndex(2);
@@ -2061,6 +2065,61 @@ ImU32 speedColour(float t, float alpha = 1.0f) {
                                      static_cast<float>(std::clamp(b, 0.0, 1.0)), alpha));
 }
 
+// Moves `shown` towards `target`, most of the way in `seconds`.
+template <class T>
+void glide(const AppContext& ctx, T& shown, T target, double seconds) {
+    shown += static_cast<T>((target - shown) * (1.0 - std::exp(-static_cast<double>(ctx.motionDt) / seconds)));
+}
+
+// How fast the dots on the wind lines move across the screen [px/s]. Much slower than real air, but
+// faster for a faster wind. A change of wind speeds them up or slows them down smoothly.
+float dotPace(const AppContext& ctx, double windSpeed) {
+    static double pace = -1.0;
+    const double target = std::clamp(14.0 * std::pow(std::max(windSpeed, 0.0), 0.7), 16.0, 760.0);
+    static int lastFrame = -1;
+    if (lastFrame != ImGui::GetFrameCount()) {
+        if (pace < 0.0) pace = target;
+        glide(ctx, pace, target, 0.12);
+        lastFrame = ImGui::GetFrameCount();
+    }
+    return static_cast<float>(pace);
+}
+
+// A thin line through many points with a colour for each, in one piece. Separate short lines would
+// overlap at their ends, which shows as grains.
+void drawRibbon(ImDrawList* dl, const std::vector<ImVec2>& pts, const std::vector<ImU32>& colours, float thick) {
+    static std::vector<std::size_t> kept;  // without points that are almost on top of each other
+    kept.clear();
+    for (std::size_t i = 0; i < pts.size(); ++i) {
+        if (!kept.empty()) {
+            const ImVec2 d(pts[i].x - pts[kept.back()].x, pts[i].y - pts[kept.back()].y);
+            if (d.x * d.x + d.y * d.y < 1.0f) continue;
+        }
+        kept.push_back(i);
+    }
+    const int n = static_cast<int>(kept.size());
+    if (n < 2) return;
+    const float inner = std::max(0.5f * thick - 0.5f, 0.0f), outer = 0.5f * thick + 0.5f;  // solid up to here, and gone by here
+    const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
+    dl->PrimReserve(18 * (n - 1), 4 * n);
+    const unsigned int first = dl->_VtxCurrentIdx;
+    for (int i = 0; i < n; ++i) {
+        const ImVec2 a = pts[kept[static_cast<std::size_t>(std::max(i - 1, 0))]], b = pts[kept[static_cast<std::size_t>(std::min(i + 1, n - 1))]];
+        const float dx = b.x - a.x, dy = b.y - a.y, l = std::max(std::sqrt(dx * dx + dy * dy), 1e-4f);
+        const ImVec2 side(-dy / l, dx / l), p = pts[kept[static_cast<std::size_t>(i)]];
+        const ImU32 solid = colours[colours.size() == 1 ? 0 : kept[static_cast<std::size_t>(i)]], clear = solid & ~IM_COL32_A_MASK;
+        dl->PrimWriteVtx(ImVec2(p.x - side.x * outer, p.y - side.y * outer), uv, clear);
+        dl->PrimWriteVtx(ImVec2(p.x - side.x * inner, p.y - side.y * inner), uv, solid);
+        dl->PrimWriteVtx(ImVec2(p.x + side.x * inner, p.y + side.y * inner), uv, solid);
+        dl->PrimWriteVtx(ImVec2(p.x + side.x * outer, p.y + side.y * outer), uv, clear);
+        if (i == 0) continue;
+        const unsigned int now = first + 4 * static_cast<unsigned int>(i), before = now - 4;
+        for (unsigned int k = 0; k < 3; ++k) {
+            for (const unsigned int v : {before + k, before + k + 1, now + k + 1, before + k, now + k + 1, now + k}) dl->PrimWriteIdx(static_cast<ImDrawIdx>(v));
+        }
+    }
+}
+
 // Turns a speed (1 = the wind's) into a place on the colour scale. The wind's own speed is teal,
 // slower is blue, and faster is yellow to red.
 struct SpeedMap {
@@ -2105,6 +2164,8 @@ LineMap lineMapFor(const std::vector<FlowLine>& lines) {
     return {std::clamp(std::floor(at(0.02) * 20.0f) / 20.0f, 0.0f, 0.9f), std::clamp(std::ceil(at(0.98) * 20.0f) / 20.0f, 1.1f, 3.0f)};
 }
 
+std::string tunnelNumber(double v);  // below
+
 // Round numbers for a scale that holds lo to hi, in steps of 1, 2 or 5.
 void niceRange(double& lo, double& hi, double& step) {
     const double span = std::max(hi - lo, 1e-9);
@@ -2125,13 +2186,13 @@ struct PressureMap {
 
 // The colour scale in the corner of a picture, from lo to hi.
 void colourBar(ImDrawList* dl, ImVec2 corner, float height, double lo, double hi, const std::function<ImU32(double)>& colour,
-               const char* title, float s, const char* topWord = nullptr, const char* bottomWord = nullptr, bool onLeft = false,
-               bool exactTop = false) {
-    double a = lo, b = hi, step = 1.0;
-    niceRange(a, b, step);  // the labels sit on round numbers
-    if (exactTop) b = hi;   // the bar ends at this value
+               const char* title, float s, const char* topWord = nullptr, const char* bottomWord = nullptr, bool onLeft = false) {
+    // The bar ends at the lowest and highest values. The labels between them are round numbers.
+    double round0 = lo, round1 = hi, step = 1.0;
+    niceRange(round0, round1, step);
+    const double a = lo, b = std::max(hi, lo + 1e-9);
     const float barW = 10.0f * s, pad = 8.0f * s;
-    const float labelW = ImGui::CalcTextSize("-00000").x;
+    const float labelW = ImGui::CalcTextSize("-00,000").x;
     float titleW = ImGui::CalcTextSize(title).x;
     if (topWord) titleW = std::max(titleW, ImGui::CalcTextSize(topWord).x);
     if (bottomWord) titleW = std::max(titleW, ImGui::CalcTextSize(bottomWord).x);
@@ -2158,11 +2219,19 @@ void colourBar(ImDrawList* dl, ImVec2 corner, float height, double lo, double hi
     }
     dl->AddRect(ImVec2(x0, y0), ImVec2(x0 + barW, y1), IM_COL32(255, 255, 255, 60));
     char buf[32];
-    for (double v = a; v <= b + (exactTop ? 1e-9 : 0.5 * step); v += step) {
-        const float y = y1 - static_cast<float>((v - a) / std::max(b - a, 1e-9)) * (y1 - y0);
-        std::snprintf(buf, sizeof(buf), step < 1.0 ? "%.1f" : "%.0f", std::abs(v) < 1e-9 ? 0.0 : v);
+    const auto yOf = [&](double v) { return y1 - static_cast<float>((v - a) / (b - a)) * (y1 - y0); };
+    const auto label = [&](double v) {
+        const float y = yOf(v);
+        if (std::abs(v) >= 1000.0) std::snprintf(buf, sizeof(buf), "%s", tunnelNumber(v).c_str());
+        else std::snprintf(buf, sizeof(buf), step < 0.1 ? "%.2f" : step < 1.0 ? "%.1f" : "%.0f", std::abs(v) < 1e-3 * step ? 0.0 : v);
         dl->AddLine(ImVec2(x0 + barW, y), ImVec2(x0 + barW + 3.0f * s, y), IM_COL32(220, 225, 232, 200));
         dl->AddText(ImVec2(x0 + barW + 6.0f * s, y - 0.5f * lineH), IM_COL32(220, 225, 232, 230), buf);
+    };
+    label(a);
+    label(b);
+    for (double v = std::ceil(a / step) * step; v < b; v += step) {
+        const float y = yOf(v);
+        if (y1 - y > 0.95f * lineH && y - y0 > 0.95f * lineH) label(v);  // not on top of the ends
     }
 }
 
@@ -2189,7 +2258,7 @@ void pressureScale(ImDrawList* dl, ImVec2 topRight, float height, const Pressure
 ImU32 stressColour(double share) { return speedColour(static_cast<float>(0.10 + 0.82 * std::clamp(share, 0.0, 1.0))); }
 void stressScale(const AppContext& ctx, ImDrawList* dl, ImVec2 corner, float height, bool onLeft) {
     const double most = materialData(ctx.project.spar.material).ultimate * 1e-6;
-    colourBar(dl, corner, height, 0.0, most, [&](double v) { return stressColour(v / most); }, "Stress, MPa", ctx.dpiScale, format("breakage at %.0f", most).c_str(), nullptr, onLeft, true);
+    colourBar(dl, corner, height, 0.0, most, [&](double v) { return stressColour(v / most); }, "Stress, MPa", ctx.dpiScale, format("breakage at %.0f", most).c_str(), nullptr, onLeft);
 }
 
 const char* kFlowLinesHelp =
@@ -2243,8 +2312,14 @@ void drawSectionPicture(AppContext& ctx, const SectionPicture& pic, ImVec2 lo, I
     const float scale = size.x / (pic.x1 - pic.x0), middle = 0.5f * (pic.y0 + pic.y1);
     const auto toScreen = [&](float x, float y) { return ImVec2(lo.x + (x - pic.x0) * scale, 0.5f * (lo.y + hi.y) - (y - middle) * scale); };
     // The pressure at each point of the picture. Points inside the airfoil copy the one next to
-    // them, so the colour goes right up to the skin.
+    // them, so the colour goes right up to the skin. A finer picture is made from it and sent to
+    // the graphics card. When the pressure changes, the colours glide to the new ones.
+    constexpr int kFineW = 481, kFineH = 309;
     static std::vector<float> speed;  // (this is the pressure)
+    static std::vector<float> fine, shown;  // the finer picture: where it is going, and what is on screen
+    static GLuint texture = 0;
+    static float shownLowest = -1.0f;
+    static bool gliding = false;
     static double speedKey[4] = {-1.0, -1.0, -1.0, -1.0};
     static float lowestCp = -1.0f;
     // Used to notice when the picture has changed.
@@ -2288,35 +2363,95 @@ void drawSectionPicture(AppContext& ctx, const SectionPicture& pic, ImVec2 lo, I
             std::nth_element(sorted.begin(), sorted.begin() + static_cast<std::ptrdiff_t>(at), sorted.end());
             lowestCp = std::clamp(std::floor(sorted[at] * 10.0f) / 10.0f, -6.0f, -0.5f);
         }
-    }
-    const PressureMap pmap{lowestCp};
-    const auto colourAt = [&](float cp, float alpha = 1.0f) { return speedColour(pmap(cp), alpha); };
-    if (!speed.empty() && pic.gw > 1 && pic.gh > 1) {
-        const ImU32 wind = colourAt(0.0f);
-        for (int j = 0; j + 1 < pic.gh; ++j) {
-            for (int i = 0; i + 1 < pic.gw; ++i) {
-                const auto node = [&](int ii, int jj) {
-                    const float v = speed[static_cast<std::size_t>(jj) * pic.gw + ii];
-                    return std::isnan(v) ? wind : colourAt(v);
-                };
-                const float xa = pic.x0 + (pic.x1 - pic.x0) * static_cast<float>(i) / static_cast<float>(pic.gw - 1);
-                const float xb = pic.x0 + (pic.x1 - pic.x0) * static_cast<float>(i + 1) / static_cast<float>(pic.gw - 1);
-                const float ya = pic.y0 + (pic.y1 - pic.y0) * static_cast<float>(j) / static_cast<float>(pic.gh - 1);
-                const float yb = pic.y0 + (pic.y1 - pic.y0) * static_cast<float>(j + 1) / static_cast<float>(pic.gh - 1);
-                // The four corners, clockwise from the top left.
-                dl->AddRectFilledMultiColor(toScreen(xa, yb), toScreen(xb, ya), node(i, j + 1), node(i + 1, j + 1), node(i + 1, j), node(i, j));
-            }
+        if (pic.gw > 3 && pic.gh > 3) {
+            // Fill in the points between with smooth curves (Catmull-Rom), first along, then up.
+            const auto stretch = [](const float* from, int n, int stride, float* to, int count, int toStride) {
+                for (int k = 0; k < count; ++k) {
+                    const float at = static_cast<float>(k) * static_cast<float>(n - 1) / static_cast<float>(count - 1);
+                    const int i = std::min(static_cast<int>(at), n - 2);
+                    const float f = at - static_cast<float>(i);
+                    const auto v = [&](int j) { return from[std::clamp(j, 0, n - 1) * stride]; };
+                    const float p0 = v(i - 1), p1 = v(i), p2 = v(i + 1), p3 = v(i + 2);
+                    const float curve = p1 + 0.5f * f * (p2 - p0 + f * (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3 + f * (3.0f * (p1 - p2) + p3 - p0)));
+                    to[k * toStride] = std::clamp(curve, std::min(p1, p2), std::max(p1, p2));
+                }
+            };
+            for (float& v : speed) v = std::isnan(v) ? 0.0f : v;
+            std::vector<float> wide(static_cast<std::size_t>(kFineW) * pic.gh);
+            for (int j = 0; j < pic.gh; ++j) stretch(&speed[static_cast<std::size_t>(j) * pic.gw], pic.gw, 1, &wide[static_cast<std::size_t>(j) * kFineW], kFineW, 1);
+            fine.resize(static_cast<std::size_t>(kFineW) * kFineH);
+            for (int i = 0; i < kFineW; ++i) stretch(&wide[static_cast<std::size_t>(i)], pic.gh, kFineW, &fine[static_cast<std::size_t>(i)], kFineH, kFineW);
+            gliding = true;
         }
+    }
+    if (gliding) {
+        float furthest = 0.0f;
+        if (shown.size() != fine.size()) {
+            shown = fine;
+            shownLowest = lowestCp;
+        } else {
+            const float share = static_cast<float>(1.0 - std::exp(-static_cast<double>(ctx.motionDt) / 0.05));
+            for (std::size_t i = 0; i < fine.size(); ++i) {
+                const float d = fine[i] - shown[i];
+                shown[i] += share * d;
+                furthest = std::max(furthest, std::abs(d));
+            }
+            glide(ctx, shownLowest, lowestCp, 0.05);
+            furthest = std::max(furthest, std::abs(lowestCp - shownLowest));
+        }
+        if (furthest < 0.004f) {
+            shown = fine;
+            shownLowest = lowestCp;
+            gliding = false;
+        }
+        // The colours, from a list of 2,048 made ahead.
+        constexpr int kColours = 2048;
+        static std::vector<ImU32> list;
+        if (list.empty()) {
+            for (int i = 0; i < kColours; ++i) list.push_back(speedColour(static_cast<float>(i) / (kColours - 1)));
+        }
+        static std::vector<ImU32> pixels;
+        pixels.resize(shown.size());
+        const PressureMap to{shownLowest};
+        for (std::size_t i = 0; i < shown.size(); ++i) pixels[i] = list[static_cast<std::size_t>(to(shown[i]) * (kColours - 1) + 0.5f)];
+        if (texture == 0) {
+            glGenTextures(1, &texture);
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kFineW, kFineH, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        } else {
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kFineW, kFineH, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        }
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+    const PressureMap pmap{shownLowest};
+    if (texture != 0) {
+        // The middles of the first and last pixels sit on the picture's edges.
+        const float u = 0.5f / kFineW, v = 0.5f / kFineH;
+        dl->AddImage(static_cast<ImTextureID>(texture), toScreen(pic.x0, pic.y1), toScreen(pic.x1, pic.y0), ImVec2(u, 1.0f - v), ImVec2(1.0f - u, v));
     }
     // In a stall: the slow, swirling dead air behind the wing. It fades out further back, like a
     // real wake.
+    std::vector<ImVec2> bottom, top;  // its two edges, front to back
     if (pic.deadAir.size() > 5) {
         const std::size_t n = pic.deadAir.size();
-        std::vector<ImVec2> bottom, top;
         for (std::size_t i = 0; i + 4 < n; ++i) bottom.push_back(toScreen(pic.deadAir[i].x, pic.deadAir[i].y));
         bottom.push_back(toScreen(pic.deadAir[n - 4].x, pic.deadAir[n - 4].y));
         top.push_back(bottom.front());
         for (std::size_t i = n - 1; i >= n - 3; --i) top.push_back(toScreen(pic.deadAir[i].x, pic.deadAir[i].y));
+        // Round off the corner at the front of the top edge.
+        const ImVec2 from = top[0], corner = top[2], to(0.5f * (top[2].x + top[3].x), 0.5f * (top[2].y + top[3].y));
+        top.erase(top.begin(), top.begin() + 3);
+        std::vector<ImVec2> round;
+        for (int i = 0; i <= 24; ++i) {
+            const float f = static_cast<float>(i) / 24.0f, a = (1.0f - f) * (1.0f - f), b = 2.0f * f * (1.0f - f), c = f * f;
+            round.emplace_back(a * from.x + b * corner.x + c * to.x, a * from.y + b * corner.y + c * to.y);
+        }
+        top.insert(top.begin(), round.begin(), round.end());
         const float x0 = bottom.front().x, x1 = std::max(bottom.back().x, x0 + 1.0f);
         const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
         const auto colour = [&](ImVec2 p) {
@@ -2347,11 +2482,38 @@ void drawSectionPicture(AppContext& ctx, const SectionPicture& pic, ImVec2 lo, I
         }
     }
     if (ctx.project.tunnel.lines) {
-        for (const auto& line : pic.lines) {
-            std::vector<ImVec2> pts;
-            pts.reserve(line.size());
-            for (const auto& q : line) pts.push_back(toScreen(q.x, q.y));
-            dl->AddPolyline(pts.data(), static_cast<int>(pts.size()), IM_COL32(8, 10, 16, 95), ImDrawFlags_None, 1.0f * s);
+        // Dark lines, with small light dots that ride along them.
+        static float phase = 0.0f;  // how far the wind has gone [px]
+        const float spacing = 150.0f * s;
+        phase = std::fmod(phase + ctx.motionDt * dotPace(ctx, ctx.project.conditions.airspeed) * s, spacing);
+        const std::vector<ImU32> dark{IM_COL32(8, 10, 16, 105)};
+        // No dots in the dead air: the wind doesn't go through it.
+        const auto heightAt = [](const std::vector<ImVec2>& edge, float x) {
+            std::size_t i = 1;
+            while (i + 1 < edge.size() && edge[i].x < x) ++i;
+            const float f = std::clamp((x - edge[i - 1].x) / std::max(edge[i].x - edge[i - 1].x, 1e-3f), 0.0f, 1.0f);
+            return edge[i - 1].y + f * (edge[i].y - edge[i - 1].y);
+        };
+        const auto inDeadAir = [&](ImVec2 at) {
+            return top.size() > 1 && bottom.size() > 1 && at.x > top.front().x && at.x < std::max(top.back().x, bottom.back().x) &&
+                   at.y > heightAt(top, at.x) - 2.0f * s && at.y < heightAt(bottom, at.x) + 2.0f * s;
+        };
+        std::vector<ImVec2> pts;
+        for (std::size_t li = 0; li < pic.lines.size(); ++li) {
+            pts.clear();
+            for (const auto& q : pic.lines[li]) pts.push_back(toScreen(q.x, q.y));
+            drawRibbon(dl, pts, dark, 1.1f * s);
+            const auto& time = pic.times[li];
+            // The dots start at a different place on each line, so they don't form rows.
+            const float every = spacing / scale, offset = phase / scale + every * std::fmod(0.6180339887f * static_cast<float>(li), 1.0f);
+            float next = offset - every * std::floor(offset / every);
+            for (std::size_t k = 1; k < time.size(); ++k) {
+                for (; next < time[k]; next += every) {
+                    const float f = (next - time[k - 1]) / std::max(time[k] - time[k - 1], 1e-9f);
+                    const ImVec2 at(pts[k - 1].x + (pts[k].x - pts[k - 1].x) * f, pts[k - 1].y + (pts[k].y - pts[k - 1].y) * f);
+                    if (!inDeadAir(at)) dl->AddCircleFilled(at, 1.35f * s, IM_COL32(255, 255, 255, 200), 10);
+                }
+            }
         }
     }
     std::vector<ImVec2> pts;
@@ -2380,22 +2542,30 @@ const aero::StripResult* sectionAtCut(AppContext& ctx, const aero::AeroResult& n
         if (!strip || std::abs(st.spanPosition - target) < std::abs(strip->spanPosition - target)) strip = &st;
     }
     if (ctx.sectionJob.valid() && ctx.sectionJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        ctx.sectionPicture = ctx.sectionJob.get();
-        ctx.sectionKey = ctx.sectionJobKey;
+        SectionPicture made = ctx.sectionJob.get();
+        if (!ctx.sectionStop) {
+            ctx.sectionPicture = std::move(made);
+            ctx.sectionKey = ctx.sectionJobKey;
+        }
     }
     if (!strip) return nullptr;
     const double alpha = std::round(strip->alphaEffective * 20.0) / 20.0;
     const double re = std::max(1e3, strip->reynolds);
     const double reRounded = std::round(re / std::pow(10.0, std::floor(std::log10(re)) - 2.0));
     char key[160];
-    const bool quick = ctx.tunnelTest.running();  // rougher while a test plays
+    const bool quick = ctx.tunnelBusy;
     std::snprintf(key, sizeof(key), "%.9g/%.9g/%.9g/%d|%.2f|%.0f/%d|%d", part.airfoil.maxCamber, part.airfoil.maxCamberPosition,
                   part.airfoil.thickness, part.airfoil.closedTrailingEdge ? 1 : 0, alpha, reRounded, static_cast<int>(std::floor(std::log10(re))),
                   quick ? 1 : 0);
+    if (ctx.sectionJob.valid() && quick && ctx.sectionJobKey.ends_with("|0")) ctx.sectionStop = true;  // a fine picture that is already out of date
     if (!ctx.sectionJob.valid() && ctx.sectionKey != key) {
         auto section = ctx.aeroModel.section(part.airfoil);
         ctx.sectionJobKey = key;
-        ctx.sectionJob = std::async(std::launch::async, [section, alpha, re, quick] { return computeSectionPicture(*section, alpha, re, 62, quick); });
+        ctx.sectionStop = false;
+        ctx.sectionJob = std::async(std::launch::async, [section, alpha, re, quick, stop = &ctx.sectionStop] {
+            setUrgency(Urgency::Normal);
+            return computeSectionPicture(*section, alpha, re, 62, quick, stop);
+        });
         if (!ctx.sectionPicture.ok) {  // the very first picture: wait for it (a split second)
             ctx.sectionPicture = ctx.sectionJob.get();
             ctx.sectionKey = ctx.sectionJobKey;
@@ -2456,7 +2626,7 @@ struct ViewMap {
 
 // Small specks of air that drift around behind the wing with a fading tail, so you can see the
 // tips' swirls turn. They move slower than real air. The colour shows the real speed.
-void drawSwirl(ImDrawList* dl, const SwirlSlice& slice, const SpeedMap& colours, double windSpeed, double pxPerMetre, float s,
+void drawSwirl(const AppContext& ctx, ImDrawList* dl, const SwirlSlice& slice, const SpeedMap& colours, double windSpeed, double pxPerMetre, float s,
                const std::function<ImVec2(const glm::dvec3&)>& toScreen) {
     if (slice.empty() || slice.fastest < 1e-6f) return;
     constexpr int kSpecks = 1100, kTail = 12;
@@ -2514,7 +2684,7 @@ void drawSwirl(ImDrawList* dl, const SwirlSlice& slice, const SpeedMap& colours,
         for (Speck& p : specks) start(p);
         for (int k = 0; k < 70; ++k) step(kTailStep);  // already flowing when first seen
     }
-    step(std::min(ImGui::GetIO().DeltaTime, 0.05f));
+    step(ctx.motionDt);
     for (const Speck& p : specks) {
         const float fade = std::min({1.0f, p.age / 0.4f, (p.life - p.age) / 0.5f});
         if (p.tailLength < 2 || fade <= 0.0f) continue;
@@ -2630,20 +2800,27 @@ void drawAirframe3d(AppContext& ctx, const glm::dvec3& pivot, double alphaDeg, d
         sentSpacing = spacing;
         std::vector<ModelPicture::AirPiece> pieces;
         colours = lineMapFor(ctx.flow.lines);
+        double last = 1e-9;
+        for (const FlowLine& line : ctx.flow.lines) last = std::max(last, line.time.empty() ? 0.0 : line.time.back());
         for (const FlowLine& line : ctx.flow.lines) {
+            // The lines fade in and out at their ends.
+            const auto show = [&](double time) {
+                const double in = std::clamp(time / (0.14 * last), 0.0, 1.0), out = std::clamp((line.time.back() - time) / (0.30 * last), 0.0, 1.0);
+                return static_cast<float>(in * in * (3.0 - 2.0 * in) * out * out * (3.0 - 2.0 * out));
+            };
             // The dots start at a different place on each line, so they don't form rows. The two
             // halves of a split line start together.
             const double offset = spacing * std::fmod(0.6180339887 * static_cast<double>(line.rake), 1.0);
             for (std::size_t k = 1; k < line.points.size() && k < line.time.size() && k < line.speed.size(); ++k) {
                 pieces.push_back({glm::vec4(glm::vec3(line.points[k - 1]), static_cast<float>(line.time[k - 1] + offset)),
                                   glm::vec4(glm::vec3(line.points[k]), static_cast<float>(line.time[k] + offset)),
-                                  glm::vec2(colours(line.speed[k - 1]), colours(line.speed[k]))});
+                                  glm::vec2(colours(line.speed[k - 1]), colours(line.speed[k])), glm::vec2(show(line.time[k - 1]), show(line.time[k]))});
             }
         }
         picture.setAirLines(pieces);
     }
     static float phase = 0.0f;  // as a share of the spacing
-    phase = std::fmod(phase + io.DeltaTime * static_cast<float>(std::clamp(2.5 * speed, 10.0, 700.0) / 140.0), 1.0f);
+    phase = std::fmod(phase + ctx.motionDt * dotPace(ctx, speed) / 140.0f, 1.0f);
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->PushClipRect(origin, end, true);
@@ -2656,8 +2833,8 @@ void drawAirframe3d(AppContext& ctx, const glm::dvec3& pivot, double alphaDeg, d
     const glm::mat4 toCard = cam.projection(size.x / size.y) * toEye;
     const ImVec2 fb = io.DisplayFramebufferScale;
     ModelPicture::AirDots air;
-    air.lineWidth = 1.1f * s * fb.x;
-    air.dotSize = 2.2f * s * fb.x;
+    air.lineWidth = 1.2f * s * fb.x;
+    air.dotSize = 2.8f * s * fb.x;
     air.spacing = spacing;
     air.phase = phase * spacing;
     air.distance = cam.distance;
@@ -2699,9 +2876,13 @@ void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double al
 
     // The air lines, worked out in the background when something changes.
     if (ctx.flowJob.valid() && ctx.flowJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        ctx.flow = ctx.flowJob.get();
-        ctx.flowKey = ctx.flowJobKey;
+        TunnelFlow made = ctx.flowJob.get();
+        if (!ctx.flowStop) {
+            ctx.flow = std::move(made);
+            ctx.flowKey = ctx.flowJobKey;
+        }
     }
+    if (ctx.flowJob.valid() && ctx.tunnelBusy && ctx.flowJobKey.ends_with("|0")) ctx.flowStop = true;  // fine lines that are already out of date
     if (project.tunnel.lines && !ctx.flowJob.valid()) {
         std::string key = ctx.aeroModel.shapeKey();
         char buf[96];
@@ -2709,16 +2890,18 @@ void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double al
             std::snprintf(buf, sizeof(buf), "|%.4g,%.4g,%.4g,%d", p.position.x, p.position.y, p.position.z, p.mirror ? 1 : 0);
             key += buf;
         }
-        const bool quick = ctx.tunnelTest.running();  // rougher while a test plays
+        const bool quick = ctx.tunnelBusy;
         std::snprintf(buf, sizeof(buf), "|a%.1f|v%.3g|view%d|%d", alphaDeg, project.conditions.airspeed, static_cast<int>(view), quick ? 1 : 0);
         key += buf;
         if (key != ctx.flowKey) {
             ctx.flowJobKey = key;
             const bool first = ctx.flowKey.empty();
-            ctx.flowJob = std::async(std::launch::async, [p = project, v = liftingVortices(now), alphaDeg, view, quick] {
+            ctx.flowStop = false;
+            ctx.flowJob = std::async(std::launch::async, [p = project, v = liftingVortices(now), alphaDeg, view, quick, stop = &ctx.flowStop] {
+                setUrgency(Urgency::Normal);
                 TunnelFlow f;
                 if (view == TunnelView::Nose || view == TunnelView::Back) f.swirl = swirlSlice(p, v, alphaDeg, quick);
-                else f.lines = tunnelFlowLines(p, v, alphaDeg, view, quick);
+                else f.lines = tunnelFlowLines(p, v, alphaDeg, view, quick, stop);
                 return f;
             });
             if (first) {  // the first picture: wait for it (a split second)
@@ -2758,6 +2941,9 @@ void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double al
     // The pressure on the plane's skin, worked out in the background, for its colours.
     static std::future<std::vector<float>> cpJob;
     static std::vector<float> skinCp;  // per point of the mesh
+    static std::vector<float> shownCp;  // what is on screen: it glides to skinCp when that changes
+    static float shownLowest = -1.0f;
+    static bool cpGliding = false;
     static std::string cpKey, cpJobKey;
     static float lowestSkinCp = -1.0f;
     static int pictureMesh = -1;  // the shape the graphics card has now
@@ -2769,7 +2955,7 @@ void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double al
         pictureMesh = ctx.meshRevision;
         pictureWing = wingNow;
         picture.setMesh(bent ? ctx.wing.mesh : mesh);
-        picture.setPressure(stressed ? ctx.wing.colours : skinCp);  // pressure: the last colours until the new ones are ready (if they fit)
+        picture.setPressure(stressed ? ctx.wing.colours : shownCp);  // pressure: the last colours until the new ones are ready (if they fit)
     }
     const auto takePressure = [&] {
         skinCp = cpJob.get();
@@ -2780,24 +2966,47 @@ void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double al
             std::nth_element(sorted.begin(), sorted.begin() + static_cast<std::ptrdiff_t>(at), sorted.end());
             lowestSkinCp = std::clamp(std::floor(sorted[at] * 10.0f) / 10.0f, -6.0f, -0.4f);
         }
-        if (!stressed) picture.setPressure(skinCp);
+        cpGliding = true;
     };
     if (cpJob.valid() && cpJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) takePressure();
     {
         char key[96];
-        std::snprintf(key, sizeof(key), "%d|%.1f|%zu|%.3g", ctx.meshRevision, alphaDeg, mesh.indices.size(), project.conditions.airspeed);
+        std::snprintf(key, sizeof(key), "%d|%d|%.1f|%zu|%.3g", ctx.meshRevision, ctx.aeroRevision, alphaDeg, mesh.indices.size(), project.conditions.airspeed);
         if (!cpJob.valid() && cpKey != key && now.ok) {
             cpJobKey = key;
             std::vector<std::shared_ptr<const aero::PanelAirfoil>> sections;
             for (const Part& part : project.parts) sections.push_back(part.bodyLike() ? nullptr : ctx.aeroModel.section(part.airfoil));
             const bool first = cpKey.empty();
             cpJob = std::async(std::launch::async, [p = project, r = now, sections, m = mesh, parts = ctx.results.partTriangles, alphaDeg] {
+                setUrgency(Urgency::Normal);
                 return smoothToVertices(m, surfacePressure(p, r, sections, m, parts, alphaDeg));
             });
             if (first) takePressure();  // the first picture: wait for it
         }
     }
-    const PressureMap pmap{lowestSkinCp};
+    if (cpGliding) {
+        float furthest = 0.0f;
+        if (shownCp.size() != skinCp.size()) {
+            shownCp = skinCp;
+            shownLowest = lowestSkinCp;
+        } else {
+            const float share = static_cast<float>(1.0 - std::exp(-static_cast<double>(ctx.motionDt) / 0.05));
+            for (std::size_t i = 0; i < skinCp.size(); ++i) {
+                const float d = skinCp[i] - shownCp[i];
+                shownCp[i] += share * d;
+                furthest = std::max(furthest, std::abs(d));
+            }
+            glide(ctx, shownLowest, lowestSkinCp, 0.05);
+            furthest = std::max(furthest, std::abs(lowestSkinCp - shownLowest));
+        }
+        if (furthest < 0.004f) {
+            shownCp = skinCp;
+            shownLowest = lowestSkinCp;
+            cpGliding = false;
+        }
+        if (!stressed) picture.setPressure(shownCp);
+    }
+    const PressureMap pmap{shownLowest};
 
     if (in3d) {
         drawAirframe3d(ctx, map.pivot, alphaDeg, speed, size, 0.5 * (boxLo + boxHi), 0.5 * glm::length(boxHi - boxLo),
@@ -2828,9 +3037,8 @@ void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double al
     // The dots move in slow motion, and faster in a faster wind, so you can see a speed test speed
     // up.
     static double phasePx = 0.0;
-    const double pxPerSecond = std::clamp(2.5 * speed, 10.0, 700.0) * s;
-    const double spacingPx = 80.0 * s;
-    phasePx = std::fmod(phasePx + ImGui::GetIO().DeltaTime * pxPerSecond, spacingPx);
+    const double spacingPx = 90.0 * s;
+    phasePx = std::fmod(phasePx + ctx.motionDt * dotPace(ctx, speed) * s, spacingPx);
     const double spacing = spacingPx / scale, phase = phasePx / scale;  // how far the wind goes in that time [m]
     // The colour scale goes from the slowest to the fastest air on these lines.
     static SpeedMap smap;
@@ -2844,26 +3052,32 @@ void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double al
     const auto drawLines = [&] {
         if (!project.tunnel.lines || !flowIsFor(ctx, view)) return;  // (not the ones from the last view)
         if (swirl) {
-            drawSwirl(dl, ctx.flow.swirl, smap, speed, scale, s, [&](const glm::dvec3& p) { return toScreen(glm::dvec2(map(p))); });
+            drawSwirl(ctx, dl, ctx.flow.swirl, smap, speed, scale, s, [&](const glm::dvec3& p) { return toScreen(glm::dvec2(map(p))); });
             return;
         }
-        const float thick = 1.15f * s;
+        const float thick = 1.3f * s;
+        std::vector<ImVec2> pts;
+        std::vector<ImU32> tints;
         for (std::size_t li = 0; li < ctx.flow.lines.size(); ++li) {
             const FlowLine& line = ctx.flow.lines[li];
             const bool dots = line.time.size() == line.points.size();
             // The dots start at a different place on each line, so they don't form rows.
             const double offset = phase + spacing * std::fmod(0.6180339887 * static_cast<double>(li), 1.0);
-            for (std::size_t k = 1; k < line.points.size(); ++k) {
-                const ImVec2 a = toScreen(glm::dvec2(map(line.points[k - 1])));
-                const ImVec2 b = toScreen(glm::dvec2(map(line.points[k])));
+            pts.clear();
+            tints.clear();
+            for (std::size_t k = 0; k < line.points.size(); ++k) {
+                pts.push_back(toScreen(glm::dvec2(map(line.points[k]))));
+                tints.push_back(lineColour(colours(k < line.speed.size() ? line.speed[k] : 1.0f), 0.85f));
+            }
+            drawRibbon(dl, pts, tints, thick);
+            for (std::size_t k = 1; dots && k < pts.size(); ++k) {
+                const ImVec2 a = pts[k - 1], b = pts[k];
                 const float speedHere = k < line.speed.size() ? 0.5f * (line.speed[k - 1] + line.speed[k]) : 1.0f;
-                dl->AddLine(a, b, lineColour(colours(speedHere), 0.85f), thick);
-                if (!dots) continue;
                 const double t0 = line.time[k - 1], t1 = line.time[k];
                 for (double t = offset + std::ceil((t0 - offset) / spacing) * spacing; t < t1; t += spacing) {
                     const float f = static_cast<float>((t - t0) / std::max(t1 - t0, 1e-12));
-                    dl->AddCircleFilled(ImVec2(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f), 1.2f * s,
-                                        lineColour(colours(speedHere), 0.9f, 0.55f), 8);
+                    dl->AddCircleFilled(ImVec2(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f), 1.35f * s,
+                                        lineColour(colours(speedHere), 1.0f, 0.60f), 10);
                 }
             }
         }
@@ -2889,7 +3103,7 @@ void drawAirframePicture(AppContext& ctx, const aero::AeroResult& now, double al
         const bool pressure = !swirl && skinCp.size() == mesh.positions.size();
         picture.render(static_cast<int>(size.x * fb.x), static_cast<int>(size.y * fb.y), glm::mat4(toCard * toPicture), glm::mat4(toPicture),
                        glm::normalize(glm::vec3(-0.35f, 0.55f, 0.76f)), glm::vec3(0.0f, 0.0f, 1.0f),
-                       !swirl && stressed ? ModelPicture::Look::Stress : pressure ? ModelPicture::Look::Pressure : ModelPicture::Look::Grey, lowestSkinCp);
+                       !swirl && stressed ? ModelPicture::Look::Stress : pressure ? ModelPicture::Look::Pressure : ModelPicture::Look::Grey, shownLowest);
         if (picture.ready()) dl->AddImage(static_cast<ImTextureID>(picture.texture()), origin, end, ImVec2(0, 1), ImVec2(1, 0));
     };
     // From the side and the nose, the plane is drawn over the air. From the other sides, the air
@@ -3147,6 +3361,16 @@ void drawTunnelPanel(AppContext& ctx) {
     // Airfoil section: a slice of the wing, or live air. Airframe section: the whole plane.
     const bool airframe = project.kind == DesignKind::Airframe;
     if (airframe) ctx.tunnelLive = false;
+    {
+        // Something has just changed: draw rougher pictures often, and a fine one once it is quiet.
+        const TestConditions& c = project.conditions;
+        const std::string state = ctx.aeroModel.shapeKey() + format("|%.9g", c.airspeed) + format("|%.9g", c.angleOfAttack) + format("|%.9g", c.altitude);
+        static std::string before;
+        static double changedAt = -1.0;
+        if (!before.empty() && state != before) changedAt = ImGui::GetTime();
+        before = state;
+        ctx.tunnelBusy = test.running() || ctx.aeroWanted || ctx.aeroJob.valid() || (changedAt >= 0.0 && ImGui::GetTime() - changedAt < 0.2);
+    }
     // The wind: speed, pitch and height.
     const ImVec2 controlsStart = markStart();
     TestConditions& cond = project.conditions;
@@ -3405,11 +3629,11 @@ void drawTunnelPanel(AppContext& ctx) {
         }
         resultsRow(ctx, "Air density", format("%.4f", flowNow.density), "kg/m³", format("%.0f%% of sea level", 100.0 * flowNow.density / 1.225).c_str(),
                    "At this altitude.");
-        resultsRow(ctx, "Dynamic pressure", format("%.2f", 0.5 * flowNow.density * flowNow.speed * flowNow.speed), "Pa", "",
+        resultsRow(ctx, "Dynamic pressure", tunnelNumber(0.5 * flowNow.density * flowNow.speed * flowNow.speed), "Pa", "",
                    "The push of the moving air.");
         resultsRow(ctx, "Reynolds number (mean chord)", bigNumber(flowNow.speed * ctx.results.geometry.meanAeroChord / flowNow.kinematicViscosity), "", "",
                    "Speed and size, compared with how sticky the air is.");
-        resultsRow(ctx, "Wing area", format(ctx.results.referenceArea < 10.0 ? "%.5f" : "%.3f", ctx.results.referenceArea), "m²", "", "The main wing, seen from above.");
+        resultsRow(ctx, "Wing area", format(ctx.results.referenceArea < 10.0 ? "%.4f" : "%.2f", ctx.results.referenceArea), "m²", "", "The main wing, seen from above.");
         ImGui::EndTable();
     }
     if (airframe && project.mass <= 0.0) ImGui::TextDisabled("No mass set.");
@@ -3572,6 +3796,17 @@ void drawGraphsPanel(AppContext& ctx) {
     // During a test, use the scale it will end with.
     const TunnelTest* whole = testing && ctx.curveKey == ctx.tunnelTestKey && ctx.curve.what() == what ? &ctx.curve : nullptr;
     const std::string against = std::string(" against ") + (wi == 0 ? "pitch" : wi == 1 ? "airspeed" : "altitude");
+    // Where part of the wing is stalled: shaded in all three graphs.
+    std::vector<std::pair<double, double>> stalled;
+    for (std::size_t i = 0; i < smp.size(); ++i) {
+        if (smp[i].stalledShare < kStalling) continue;
+        if (i > 0 && smp[i - 1].stalledShare >= kStalling) stalled.back().second = x[i];
+        else stalled.emplace_back(x[i], x[i]);
+    }
+    // Pointing at one graph marks the same place in the others.
+    static double pointedAt = 0.0;
+    static int pointedFrame = -10;
+    const bool pointing = pointedFrame >= ImGui::GetFrameCount() - 1;
     const auto graph = [&](const char* name, const std::vector<double>& y, ImVec4 colour, double nowValue, const std::string& nowText, const char* unit) {
         // From the lowest to the highest value, with room to spare at the top.
         double lo = nowShown ? nowValue : y.front(), hi = lo;
@@ -3587,6 +3822,19 @@ void drawGraphsPanel(AppContext& ctx) {
         const double room = hi > lo ? hi - lo : std::max(1.0, std::abs(hi));
         lo -= 0.06 * room;
         hi += 0.15 * room;
+        // The scale glides to its new range, so a change can be followed by eye.
+        {
+            struct Range { double lo = 0.0, hi = 0.0; int what = -1; };
+            static std::map<std::string, Range> ranges;
+            Range& r = ranges[name];
+            const double span = hi - lo, was = r.hi - r.lo;
+            if (r.what != wi || was <= 0.0 || was > 8.0 * span || span > 8.0 * was) r = {lo, hi, wi};
+            glide(ctx, r.lo, lo, 0.06);
+            glide(ctx, r.hi, hi, 0.06);
+            if (std::abs(r.lo - lo) + std::abs(r.hi - hi) < 1e-3 * span) r = {lo, hi, wi};
+            lo = r.lo;
+            hi = r.hi;
+        }
         ImGui::TextUnformatted((name + against).c_str());
         ImGui::SameLine();
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(nowText.c_str()).x);
@@ -3598,10 +3846,30 @@ void drawGraphsPanel(AppContext& ctx) {
         ImPlot::SetupAxes(xLabel.c_str(), yLabel.c_str());
         ImPlot::SetupAxisFormat(ImAxis_Y1, axisNumber, &top);
         ImPlot::SetupAxisLimits(ImAxis_Y1, lo, hi, ImPlotCond_Always);
+        {
+            // Round numbers, and as many as there is room for.
+            double a = lo, b = hi, step = 1.0;
+            niceRange(a, b, step);
+            std::vector<double> ticks;
+            for (double v = std::ceil(lo / step) * step; v <= hi; v += step) ticks.push_back(v);
+            if (!ticks.empty()) ImPlot::SetupAxisTicks(ImAxis_Y1, ticks.data(), static_cast<int>(ticks.size()));
+        }
         // From end to end, also while a test is still on its way.
         const double from = testing ? ts.testFrom[wi] * shownPer[wi] : x.front(), to = testing ? ts.testTo[wi] * shownPer[wi] : x.back();
         const double x0 = std::min(from, to), x1 = std::max(from, to);
         ImPlot::SetupAxisLimits(ImAxis_X1, x0, x1 > x0 ? x1 : x0 + 1.0, ImPlotCond_Always);
+        for (const auto& [a, b] : stalled) {
+            const ImVec2 p0 = ImPlot::PlotToPixels(a, hi), p1 = ImPlot::PlotToPixels(b, lo);
+            ImDrawList* dl = ImPlot::GetPlotDrawList();
+            ImPlot::PushPlotClipRect();
+            dl->AddRectFilled(p0, p1, light ? IM_COL32(40, 50, 75, 18) : IM_COL32(200, 215, 245, 20));
+            const char* word = "stalling";
+            const ImVec2 size = ImGui::CalcTextSize(word);
+            if (p1.x - p0.x > size.x + 12.0f * s && p1.y - p0.y > 3.0f * size.y) {
+                dl->AddText(ImVec2(p0.x + 6.0f * s, p1.y - size.y - 4.0f * s), ImGui::GetColorU32(ImGuiCol_TextDisabled), word);
+            }
+            ImPlot::PopPlotClipRect();
+        }
         if (weightFits) {
             ImPlotSpec dash;
             dash.LineColor = weightColour;
@@ -3631,12 +3899,16 @@ void drawGraphsPanel(AppContext& ctx) {
             dot.FillColor = colour;
             ImPlot::PlotScatter("##dot", &nowAt, &nowValue, 1, dot);
         }
-        if (ImPlot::IsPlotHovered()) {
+        const bool hovered = ImPlot::IsPlotHovered();
+        if (hovered || pointing) {
             // The values of the nearest point, with a ring around it.
-            const double mx = ImPlot::GetPlotMousePos().x;
+            if (hovered) {
+                pointedAt = ImPlot::GetPlotMousePos().x;
+                pointedFrame = ImGui::GetFrameCount();
+            }
             std::size_t k = 0;
             for (std::size_t i = 1; i < x.size(); ++i) {
-                if (std::abs(x[i] - mx) < std::abs(x[k] - mx)) k = i;
+                if (std::abs(x[i] - pointedAt) < std::abs(x[k] - pointedAt)) k = i;
             }
             ImPlotSpec ring;
             ring.Marker = ImPlotMarker_Circle;
@@ -3645,7 +3917,17 @@ void drawGraphsPanel(AppContext& ctx) {
             ring.FillColor = ImVec4(0, 0, 0, 0);
             ImPlot::PlotScatter("##hover", &x[k], &y[k], 1, ring);
             const std::string value = &y == &ld ? format("%.1f", y[k]) : tunnelNumber(y[k]) + " " + unit;
-            ImGui::SetTooltip("%s %s\n%s %s", sweepName(what), format(shownFmt[wi].c_str(), x[k]).c_str(), name, value.c_str());
+            if (hovered) ImGui::SetTooltip("%s %s\n%s %s", sweepName(what), format(shownFmt[wi].c_str(), x[k]).c_str(), name, value.c_str());
+        }
+        // Click or drag in a graph to take the tunnel there.
+        if (hovered && !testing && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            double& value = wi == 0 ? project.conditions.angleOfAttack : wi == 1 ? project.conditions.airspeed : project.conditions.altitude;
+            const double fine = wi == 0 ? 0.1 : wi == 1 ? 0.5 : 50.0;
+            const double wanted = std::clamp(std::round(std::clamp(pointedAt, x0, x1) / shownPer[wi] / fine) * fine, kLo[wi], kHi[wi]);
+            if (wanted != value) {
+                value = wanted;
+                ctx.markEdited();
+            }
         }
         ImPlot::EndPlot();
     };

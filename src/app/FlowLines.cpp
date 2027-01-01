@@ -46,14 +46,15 @@ void keepOutside(const std::vector<BodyAt>& bodies, glm::dvec3& p) {
 
 // Makes the air curve around bodies. Where a body gets wider it pushes air out, and where it gets
 // narrower it pulls air in. This also keeps lines next to each other apart.
-struct Source {
-    glm::dvec3 at{0.0};
-    double strength = 0.0;  // how much air it pushes out (wind = 1) [m^2]
-    double core = 0.0;
+// (Kept as separate lists of plain numbers, so the computer can work on several at once.)
+struct Sources {
+    std::vector<float> x, y, z;
+    std::vector<float> strength;  // how much air it pushes out (wind = 1) [m^2], over 4 pi
+    std::vector<float> core2;     // no sudden jump closer than this [m], squared
 };
 
-std::vector<Source> bodySources(const std::vector<BodyAt>& bodies) {
-    std::vector<Source> out;
+Sources bodySources(const std::vector<BodyAt>& bodies) {
+    Sources out;
     constexpr int kSlices = 60;
     for (const BodyAt& b : bodies) {
         const auto area = [&](double t) {
@@ -61,25 +62,36 @@ std::vector<Source> bodySources(const std::vector<BodyAt>& bodies) {
             return 0.25 * kPi * b.shape.width * b.shape.height * sz * sz;
         };
         double before = area(0.0);
+        const double core = 0.6 * b.shape.length / kSlices;
         for (int i = 0; i < kSlices; ++i) {
             const double t1 = (i + 1.0) / kSlices, tm = (i + 0.5) / kSlices;
             const double after = area(t1);
-            const BodySection s = bodySection(b.shape, tm);
-            out.push_back({b.position + glm::dvec3(tm * b.shape.length, 0.0, s.centreZ), after - before, 0.6 * b.shape.length / kSlices});
+            const glm::dvec3 at = b.position + glm::dvec3(tm * b.shape.length, 0.0, bodySection(b.shape, tm).centreZ);
+            out.x.push_back(static_cast<float>(at.x));
+            out.y.push_back(static_cast<float>(at.y));
+            out.z.push_back(static_cast<float>(at.z));
+            out.strength.push_back(static_cast<float>((after - before) / (4.0 * kPi)));
+            out.core2.push_back(static_cast<float>(core * core));
             before = after;
         }
     }
     return out;
 }
 
-glm::dvec3 sourceVelocity(const std::vector<Source>& sources, const glm::dvec3& p) {
-    glm::dvec3 v(0.0);
-    for (const Source& s : sources) {
-        const glm::dvec3 r = p - s.at;
-        const double d2 = glm::dot(r, r) + s.core * s.core;
-        v += (s.strength / (4.0 * kPi * d2 * std::sqrt(d2))) * r;
+glm::dvec3 sourceVelocity(const Sources& s, const glm::dvec3& p) {
+    const float px = static_cast<float>(p.x), py = static_cast<float>(p.y), pz = static_cast<float>(p.z);
+    const float *x = s.x.data(), *y = s.y.data(), *z = s.z.data(), *strength = s.strength.data(), *core2 = s.core2.data();
+    float vx = 0.0f, vy = 0.0f, vz = 0.0f;
+    const std::size_t n = s.x.size();
+    for (std::size_t i = 0; i < n; ++i) {
+        const float dx = px - x[i], dy = py - y[i], dz = pz - z[i];
+        const float d2 = dx * dx + dy * dy + dz * dz + core2[i];
+        const float k = strength[i] / (d2 * std::sqrt(d2));
+        vx += k * dx;
+        vy += k * dy;
+        vz += k * dz;
     }
-    return v;
+    return glm::dvec3(vx, vy, vz);
 }
 
 }  // namespace
@@ -91,16 +103,124 @@ std::vector<LiftingVortex> liftingVortices(const aero::AeroResult& result) {
     return v;
 }
 
-glm::dvec3 airVelocity(const std::vector<LiftingVortex>& vortices, double alphaDeg, const glm::dvec3& p, double core) {
-    const double a = alphaDeg * kPi / 180.0;
-    glm::dvec3 v(std::cos(a), 0.0, std::sin(a));
-    const glm::dvec3 far(1.0e4, 0.0, 0.0);
-    for (const LiftingVortex& h : vortices) {
-        if (h.circulation == 0.0) continue;
-        v += h.circulation * (aero::segmentVelocity(h.a + far, h.a, p, core) + aero::segmentVelocity(h.a, h.b, p, core) +
-                              aero::segmentVelocity(h.b, h.b + far, p, core));
+namespace {
+
+// The air around the wings, set up so that it is quick to ask for its speed at many places.
+// Strips beside each other share an edge, so their two trailing lines become one.
+// (Kept as separate lists of plain numbers, so the computer can work on several at once.)
+class WingAir {
+public:
+    WingAir(const std::vector<LiftingVortex>& vortices, double alphaDeg) {
+        const double a = alphaDeg * kPi / 180.0;
+        wind_ = glm::dvec3(std::cos(a), 0.0, std::sin(a));
+        for (const LiftingVortex& h : vortices) {
+            if (h.circulation == 0.0) continue;
+            const auto add = [](std::vector<float>& list, double v) { list.push_back(static_cast<float>(v)); };
+            add(ax_, h.a.x), add(ay_, h.a.y), add(az_, h.a.z);
+            add(bx_, h.b.x), add(by_, h.b.y), add(bz_, h.b.z);
+            add(spin_, h.circulation / (4.0 * kPi));
+            add(chord_, h.chord);
+            trail(h.a, h.circulation);
+            trail(h.b, -h.circulation);
+        }
     }
-    return v;
+
+    [[nodiscard]] glm::dvec3 speedAt(const glm::dvec3& p, double core) const {
+        const float px = static_cast<float>(p.x), py = static_cast<float>(p.y), pz = static_cast<float>(p.z);
+        const float core2 = static_cast<float>(core * core);
+        glm::vec3 v(0.0f);
+        addStrips(v, px, py, pz, core2, 0, spin_.size());
+        return wind_ + fromTrails(px, py, pz, core2) + glm::dvec3(v);
+    }
+
+    // The same, but better close to a wing. There, the lift is spread over the chord, as on a real
+    // wing, so the air speeds up over the top and slows down underneath.
+    [[nodiscard]] glm::dvec3 speedNearWings(const glm::dvec3& p, double core, bool quick) const {
+        const int pieces = quick ? 4 : 7;
+        float weight[8], total = 0.0f;
+        for (int i = 0; i < pieces; ++i) {
+            const float x = (static_cast<float>(i) + 0.5f) / static_cast<float>(pieces);
+            weight[i] = std::sqrt((1.0f - x) / x);
+            total += weight[i];
+        }
+        const float px = static_cast<float>(p.x), py = static_cast<float>(p.y), pz = static_cast<float>(p.z);
+        const float core2 = static_cast<float>(core * core);
+        glm::vec3 v(0.0f);
+        // Runs of strips that are far away are added as they are, the others piece by piece.
+        std::size_t from = 0;
+        const std::size_t n = spin_.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const float dx = px - 0.5f * (ax_[i] + bx_[i]), dy = py - 0.5f * (ay_[i] + by_[i]), dz = pz - 0.5f * (az_[i] + bz_[i]);
+            if (dx * dx + dy * dy + dz * dz > 9.0f * chord_[i] * chord_[i]) continue;
+            addStrips(v, px, py, pz, core2, from, i);
+            from = i + 1;
+            const float soft = std::max(static_cast<float>(core), 0.7f * chord_[i] / static_cast<float>(pieces));
+            for (int k = 0; k < pieces; ++k) {
+                const float back = ((static_cast<float>(k) + 0.5f) / static_cast<float>(pieces) - 0.25f) * chord_[i];
+                glm::vec3 piece(0.0f);
+                addStrips(piece, px - back, py, pz, soft * soft, i, i + 1);
+                v += weight[k] / total * piece;
+            }
+        }
+        addStrips(v, px, py, pz, core2, from, n);
+        return wind_ + fromTrails(px, py, pz, core2) + glm::dvec3(v);
+    }
+
+private:
+    void trail(const glm::dvec3& from, double spin) {
+        const float x = static_cast<float>(from.x), y = static_cast<float>(from.y), z = static_cast<float>(from.z);
+        const float s = static_cast<float>(spin / (4.0 * kPi));
+        for (std::size_t i = 0; i < tx_.size(); ++i) {
+            if (tx_[i] == x && ty_[i] == y && tz_[i] == z) {
+                tspin_[i] += s;
+                return;
+            }
+        }
+        tx_.push_back(x), ty_.push_back(y), tz_.push_back(z), tspin_.push_back(s);
+    }
+    // The air moved by the lines along strips first to last - 1. (Biot-Savart, as segmentVelocity
+    // in Vlm.cpp)
+    void addStrips(glm::vec3& v, float px, float py, float pz, float core2, std::size_t first, std::size_t last) const {
+        const float *ax = ax_.data(), *ay = ay_.data(), *az = az_.data(), *bx = bx_.data(), *by = by_.data(), *bz = bz_.data(), *spin = spin_.data();
+        float vx = 0.0f, vy = 0.0f, vz = 0.0f;
+        for (std::size_t i = first; i < last; ++i) {
+            const float ux = px - ax[i], uy = py - ay[i], uz = pz - az[i];  // from a to the point
+            const float wx = px - bx[i], wy = py - by[i], wz = pz - bz[i];  // from b
+            const float lx = bx[i] - ax[i], ly = by[i] - ay[i], lz = bz[i] - az[i];
+            const float cx = uy * wz - uz * wy, cy = uz * wx - ux * wz, cz = ux * wy - uy * wx;
+            const float du = 1.0f / std::sqrt(ux * ux + uy * uy + uz * uz + 1e-18f), dw = 1.0f / std::sqrt(wx * wx + wy * wy + wz * wz + 1e-18f);
+            const float ends = lx * (ux * du - wx * dw) + ly * (uy * du - wy * dw) + lz * (uz * du - wz * dw);
+            const float k = spin[i] * ends / (cx * cx + cy * cy + cz * cz + core2 * (lx * lx + ly * ly + lz * lz) + 1e-30f);
+            vx += k * cx;
+            vy += k * cy;
+            vz += k * cz;
+        }
+        v += glm::vec3(vx, vy, vz);
+    }
+    // The air moved by all the trailing lines. Each runs straight back without end.
+    [[nodiscard]] glm::dvec3 fromTrails(float px, float py, float pz, float core2) const {
+        const float *x = tx_.data(), *y = ty_.data(), *z = tz_.data(), *spin = tspin_.data();
+        float vy = 0.0f, vz = 0.0f;
+        const std::size_t n = tx_.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const float dx = px - x[i], dy = py - y[i], dz = pz - z[i];
+            const float r2 = dy * dy + dz * dz;
+            const float k = spin[i] * (1.0f + dx / std::sqrt(dx * dx + r2 + 1e-18f)) / (r2 + core2);
+            vy += k * dz;
+            vz -= k * dy;
+        }
+        return glm::dvec3(0.0, vy, vz);
+    }
+
+    glm::dvec3 wind_{1.0, 0.0, 0.0};
+    std::vector<float> ax_, ay_, az_, bx_, by_, bz_, spin_, chord_;  // the strips
+    std::vector<float> tx_, ty_, tz_, tspin_;                        // the trailing lines
+};
+
+}  // namespace
+
+glm::dvec3 airVelocity(const std::vector<LiftingVortex>& vortices, double alphaDeg, const glm::dvec3& p, double core) {
+    return WingAir(vortices, alphaDeg).speedAt(p, core);
 }
 
 namespace {
@@ -195,36 +315,6 @@ std::vector<WingHalf> wingHalves(const Project& project, const std::vector<Lifti
     return out;
 }
 
-// The same as airVelocity, but better close to a wing. There, the lift is spread over the chord,
-// as on a real wing, so the air speeds up over the top and slows down underneath.
-glm::dvec3 airNearWings(const std::vector<LiftingVortex>& vortices, double alphaDeg, const glm::dvec3& p, double core, bool quick) {
-    const int pieces = quick ? 4 : 7;
-    double weight[8], total = 0.0;
-    for (int i = 0; i < pieces; ++i) {
-        const double x = (i + 0.5) / pieces;
-        weight[i] = std::sqrt((1.0 - x) / x);
-        total += weight[i];
-    }
-    const double a = alphaDeg * kPi / 180.0;
-    glm::dvec3 v(std::cos(a), 0.0, std::sin(a));
-    const glm::dvec3 far(1.0e4, 0.0, 0.0);
-    for (const LiftingVortex& h : vortices) {
-        if (h.circulation == 0.0) continue;
-        const glm::dvec3 d = p - 0.5 * (h.a + h.b);
-        v += h.circulation * (aero::segmentVelocity(h.a + far, h.a, p, core) + aero::segmentVelocity(h.b, h.b + far, p, core));
-        if (glm::dot(d, d) > 9.0 * h.chord * h.chord) {
-            v += h.circulation * aero::segmentVelocity(h.a, h.b, p, core);
-            continue;
-        }
-        const double soft = std::max(core, 0.7 * h.chord / pieces);
-        for (int i = 0; i < pieces; ++i) {
-            const glm::dvec3 back(((i + 0.5) / pieces - 0.25) * h.chord, 0.0, 0.0);
-            v += h.circulation * weight[i] / total * aero::segmentVelocity(h.a + back, h.b + back, p, soft);
-        }
-    }
-    return v;
-}
-
 // Keeps a line on its own side of the wing, top or bottom. In a stall, the line on top leaves the
 // skin and goes straight back over the dead air.
 class WingSkins {
@@ -270,18 +360,17 @@ private:
 };
 
 std::vector<FlowLine> sheetLines(const Project& project, const std::vector<LiftingVortex>& vortices, double alphaDeg, const Extent& ext,
-                                 double core, bool quick) {
+                                 double core, bool quick, const std::atomic<bool>* giveUp) {
     const glm::dvec3 lo = ext.lo, hi = ext.hi, centre = 0.5 * (lo + hi);
     const double length = std::max(hi.x - lo.x, 1e-3);
     const double size = std::max({length, hi.y - lo.y, hi.z - lo.z});
     const double halfWidth = std::max(std::max(hi.y, -lo.y), 0.05 * length);
     const double a = alphaDeg * kPi / 180.0;
     const glm::dvec3 wind(std::cos(a), 0.0, std::sin(a)), up(-std::sin(a), 0.0, std::cos(a));
-    const std::vector<Source> sources = bodySources(ext.bodies);
+    const Sources sources = bodySources(ext.bodies);
     const std::vector<WingHalf> halves = wingHalves(project, vortices);
-    const auto flow = [&](const glm::dvec3& p) {
-        return airNearWings(vortices, alphaDeg, p, core, quick) + std::cos(a) * sourceVelocity(sources, p);
-    };
+    const WingAir air(vortices, alphaDeg);
+    const auto flow = [&](const glm::dvec3& p) { return air.speedNearWings(p, core, quick) + std::cos(a) * sourceVelocity(sources, p); };
     // The wing the air meets first at y: the one with the longest chord, not the tail.
     const auto wingAt = [&](double y) {
         int best = -1;
@@ -317,7 +406,7 @@ std::vector<FlowLine> sheetLines(const Project& project, const std::vector<Lifti
     const auto follow = [&](FlowLine& line, WingSkins* skins, const auto& stop) {
         glm::dvec3 p = line.points.back();
         double beside = 0.0;
-        for (int k = 0; k < 6000 && !stop(p); ++k) {
+        for (int k = 0; k < 6000 && !stop(p) && !(giveUp && *giveUp); ++k) {
             const double step = stepAt(p, beside);
             const glm::dvec3 v1 = flow(p);
             if (glm::length(v1) < 1e-6) return;
@@ -434,7 +523,7 @@ std::vector<FlowLine> sheetLines(const Project& project, const std::vector<Lifti
 }  // namespace
 
 std::vector<FlowLine> tunnelFlowLines(const Project& project, const std::vector<LiftingVortex>& vortices, double alphaDeg, TunnelView view,
-                                      bool quick) {
+                                      bool quick, const std::atomic<bool>* stop) {
     std::vector<FlowLine> lines;
     if (project.parts.empty()) return lines;
     const Extent ext = measure(project);
@@ -452,11 +541,12 @@ std::vector<FlowLine> tunnelFlowLines(const Project& project, const std::vector<
     // The wing's height and chord (or the body's middle, with no wing).
     const double wingZ = hasWing ? wing.position.z : centre.z;
     const double chord = hasWing ? wing.wing.rootChord : 0.1 * length;
-    const std::vector<Source> sources = bodySources(ext.bodies);
-    const auto flow = [&](const glm::dvec3& p) { return airVelocity(vortices, alphaDeg, p, core) + std::cos(a) * sourceVelocity(sources, p); };
+    const Sources sources = bodySources(ext.bodies);
+    const WingAir air(vortices, alphaDeg);
+    const auto flow = [&](const glm::dvec3& p) { return air.speedAt(p, core) + std::cos(a) * sourceVelocity(sources, p); };
 
     if (view == TunnelView::Nose || view == TunnelView::Back) return lines;  // those show the swirl (swirlSlice)
-    if (view == TunnelView::Sheet3d) return sheetLines(project, vortices, alphaDeg, ext, core, quick);
+    if (view == TunnelView::Sheet3d) return sheetLines(project, vortices, alphaDeg, ext, core, quick, stop);
 
     // Side, top and bottom: lines that start evenly spaced, and are followed from in front of the
     // plane to behind it.
@@ -494,7 +584,7 @@ std::vector<FlowLine> tunnelFlowLines(const Project& project, const std::vector<
         line.time.push_back(0.0);
         line.speed.push_back(static_cast<float>(glm::length(flow(p))));
         const double travel = back + (hi.x - p0.x) + margin;
-        for (double done = 0.0, step = stepAt(p); done < travel; done += step, step = stepAt(p)) {
+        for (double done = 0.0, step = stepAt(p); done < travel && !(stop && *stop); done += step, step = stepAt(p)) {
             const glm::dvec3 v1 = flow(p);
             if (glm::length(v1) < 1e-6) break;
             const glm::dvec3 mid = p + 0.5 * step * glm::normalize(v1);
@@ -555,7 +645,8 @@ SwirlSlice swirlSlice(const Project& project, const std::vector<LiftingVortex>& 
     s.solid.assign(s.flow.size(), 0);
     // The middle of a real swirl is a few percent of the span wide.
     const double core = 0.035 * halfWidth;
-    const std::vector<Source> sources = bodySources(ext.bodies);
+    const Sources sources = bodySources(ext.bodies);
+    const WingAir air(vortices, alphaDeg);
     parallelFor(s.nUp, [&](int j) {
         for (int i = 0; i < s.ny; ++i) {
             const glm::dvec3 p = s.place(static_cast<float>(i) / static_cast<float>(s.ny - 1), static_cast<float>(j) / static_cast<float>(s.nUp - 1));
@@ -563,7 +654,7 @@ SwirlSlice swirlSlice(const Project& project, const std::vector<LiftingVortex>& 
             glm::dvec3 q = p;
             keepOutside(ext.bodies, q);
             s.solid[at] = q != p ? 1 : 0;
-            const glm::dvec3 v = airVelocity(vortices, alphaDeg, p, core) - wind + std::cos(a) * sourceVelocity(sources, p);
+            const glm::dvec3 v = air.speedAt(p, core) - wind + std::cos(a) * sourceVelocity(sources, p);
             s.flow[at] = glm::vec2(static_cast<float>(v.y), static_cast<float>(glm::dot(v, s.up)));
         }
     });
@@ -606,7 +697,7 @@ std::vector<float> surfacePressure(const Project& project, const aero::AeroResul
     const std::vector<LiftingVortex> vortices = liftingVortices(result);
     const bool hasWing = project.hasLiftingPart();
     const double core = hasWing ? std::max(0.08 * project.main().wing.tipChord, 0.004 * size) : 0.02 * size;
-    const std::vector<Source> sources = bodySources(ext.bodies);
+    const Sources sources = bodySources(ext.bodies);
     const double bodyCore = hasWing ? std::max(core, 0.35 * project.main().wing.rootChord) : core;
 
     // The pressure along each strip, top and bottom: how far back, and how much.
@@ -621,6 +712,7 @@ std::vector<float> surfacePressure(const Project& project, const aero::AeroResul
         if (st.surface < 0 || st.surface >= static_cast<int>(project.parts.size())) return;
         const auto& af = static_cast<std::size_t>(st.surface) < sections.size() ? sections[static_cast<std::size_t>(st.surface)] : nullptr;
         if (!af || st.flow.sigma.empty()) return;
+        const std::vector<glm::dvec2> speed = af->skinVelocity(st.flow);
         StripCp& s = tables[static_cast<std::size_t>(si)];
         s.strip = &st;
         const glm::dvec3 span = st.edgeB - st.edgeA;
@@ -636,8 +728,7 @@ std::vector<float> surfacePressure(const Project& project, const aero::AeroResul
         for (std::size_t i = 1; i + 1 < nodes.size(); ++i) {
             const glm::dvec2 t = nodes[i + 1] - nodes[i - 1];
             if (glm::length(t) < 1e-12) continue;
-            const glm::dvec2 out = glm::normalize(glm::dvec2(t.y, -t.x));  // pointing outwards
-            const glm::dvec2 v = af->velocity(st.flow, nodes[i] + 0.004 * out);
+            const glm::dvec2 v = speed[i];
             const double c = std::clamp(st.sweepLift * (1.0 - glm::dot(v, v)), -6.0, 1.0);
             (i <= le ? s.upper : s.lower).emplace_back(nodes[i].x, c);
         }
@@ -659,6 +750,7 @@ std::vector<float> surfacePressure(const Project& project, const aero::AeroResul
         return lo.second + f * (hi.second - lo.second);
     };
 
+    const WingAir air(vortices, alphaDeg);
     // Share the triangles between the computer's cores.
     struct Chunk {
         std::size_t part;
@@ -718,7 +810,7 @@ std::vector<float> surfacePressure(const Project& project, const aero::AeroResul
                 // Bodies: from the speed of the air just outside the skin. The wing's swirl is
                 // smoothed more here, so there is no hard edge where the wing meets the body.
                 const glm::dvec3 p = c + 0.01 * size * n;
-                const glm::dvec3 v = airVelocity(vortices, alphaDeg, p, bodyCore) + std::cos(a) * sourceVelocity(sources, p);
+                const glm::dvec3 v = air.speedAt(p, bodyCore) + std::cos(a) * sourceVelocity(sources, p);
                 value = 1.0 - glm::dot(v, v);
             }
             cp[k / 3] = static_cast<float>(std::clamp(value, -6.0, 1.0));

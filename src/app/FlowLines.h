@@ -7,6 +7,7 @@
 //   From the nose or back: no lines, but the swirl behind the wing tips.
 // The lines follow the wind and the swirl from every wing and tail, and slide around the bodies.
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <utility>
@@ -76,9 +77,9 @@ struct TunnelFlow {
 };
 
 // The lines for one side. None from the nose or back. quick: rougher, for pictures that change all
-// the time.
+// the time. stop: set it to give up early, when the lines are no longer needed.
 std::vector<FlowLine> tunnelFlowLines(const Project& project, const std::vector<LiftingVortex>& vortices, double alphaDeg, TunnelView view,
-                                      bool quick = false);
+                                      bool quick = false, const std::atomic<bool>* stop = nullptr);
 
 // The pressure on the skin, one value for each triangle: 1 = the full push of the wind, 0 = the
 // same as the air outside, below 0 = suction.

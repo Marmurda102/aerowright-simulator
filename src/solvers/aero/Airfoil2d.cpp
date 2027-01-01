@@ -10,6 +10,10 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 
+// x to the power of p, for x above 0. Quicker than std::pow.
+double power(double x, double p) { return std::exp(p * std::log(x)); }
+double fifthPower(double x) { return x * x * x * x * x; }
+
 // The thin layer of slow air along the skin --------------------------------------
 
 // Measured rules for the smooth part of the layer (Thwaites, Cebeci and Bradshaw).
@@ -19,15 +23,15 @@ double thwaitesH(double lam) {
 }
 // Measured rules for the rough, turbulent part (Head).
 double headH1(double h) {
-    if (h <= 1.6) return 3.3 + 0.8234 * std::pow(h - 1.1, -1.287);
-    return 3.3 + 1.5501 * std::pow(h - 0.6778, -3.064);
+    if (h <= 1.6) return 3.3 + 0.8234 * power(h - 1.1, -1.287);
+    return 3.3 + 1.5501 * power(h - 0.6778, -3.064);
 }
 double headH(double h1) {
     h1 = std::max(h1, 3.3001);
-    if (h1 >= 5.3) return 1.1 + 0.86 * std::pow(h1 - 3.3, -0.777);
-    return 0.6778 + 1.1536 * std::pow(h1 - 3.3, -0.326);
+    if (h1 >= 5.3) return 1.1 + 0.86 * power(h1 - 3.3, -0.777);
+    return 0.6778 + 1.1536 * power(h1 - 3.3, -0.326);
 }
-double headF(double h1) { return 0.0306 * std::pow(std::max(h1 - 3.0, 1e-3), -0.6169); }
+double headF(double h1) { return 0.0306 * power(std::max(h1 - 3.0, 1e-3), -0.6169); }
 
 // Extra lift lost in a stall. The basic stall formula lets curved airfoils keep climbing long
 // after a real one has stalled: a real NACA 4412 peaks near 15 degrees, ours was still rising at
@@ -82,14 +86,14 @@ SideResult march(const std::vector<Station>& st, double re) {
     };
 
     // The smooth part, starting where the air splits at the front.
-    double integral = std::pow(st[0].ue, 5) * st[0].s / 6.0;  // the speed grows evenly from 0 there
+    double integral = fifthPower(st[0].ue) * st[0].s / 6.0;  // the speed grows evenly from 0 there
     double theta = 0.0, h = 2.6;
     int i = 0;
     bool turbulent = false;
     for (; i < n; ++i) {
-        if (i > 0) integral += 0.5 * (std::pow(st[i - 1].ue, 5) + std::pow(st[i].ue, 5)) * (st[i].s - st[i - 1].s);
+        if (i > 0) integral += 0.5 * (fifthPower(st[i - 1].ue) + fifthPower(st[i].ue)) * (st[i].s - st[i - 1].s);
         const double ue = std::max(st[i].ue, 1e-6);
-        const double theta2 = 0.45 / re * integral / std::pow(ue, 6);
+        const double theta2 = 0.45 / re * integral / (fifthPower(ue) * ue);
         theta = std::sqrt(std::max(theta2, 1e-20));
         const double lam = std::min(theta2 * re * due(i), 0.25);
         h = thwaitesH(std::max(lam, kLaminarSeparationLambda));
@@ -113,10 +117,11 @@ SideResult march(const std::vector<Station>& st, double re) {
     // The turbulent part, in small steps.
     h = 1.4;
     double h1 = headH1(h);
+    constexpr double kLn10 = 2.302585092994045684;
     const auto rates = [&](double th, double hh1, double ue, double dUe, double& dTh, double& dH1) {
         const double hh = headH(hh1);
         const double reTh = std::max(re * ue * th, 50.0);
-        const double cf = 0.246 * std::pow(10.0, -0.678 * hh) * std::pow(reTh, -0.268);
+        const double cf = 0.246 * std::exp(-0.678 * kLn10 * hh - 0.268 * std::log(reTh));
         dTh = 0.5 * cf - (hh + 2.0) * th / ue * dUe;
         dH1 = (ue * headF(hh1) - hh1 * (th * dUe + ue * dTh)) / (ue * th);
     };
@@ -210,6 +215,44 @@ PanelAirfoil::PanelAirfoil(const std::vector<glm::dvec2>& outline) : nodes_(outl
     a[static_cast<std::size_t>(n) * m + n] = atVortex_[0] + atVortex_[static_cast<std::size_t>(n - 1)];
     lu_.factor(std::move(a), m);
 
+    // The simple cases for solve().
+    if (lu_.ok()) {
+        PanelSolution s;
+        std::vector<double> none(static_cast<std::size_t>(n), 0.0);
+        strengths(0.0, none, s);
+        alongFront_ = tangential(s);
+        strengths(0.5 * kPi, none, s);
+        alongBelow_ = tangential(s);
+        alongBlown_.resize(static_cast<std::size_t>(n) * n);
+        std::vector<double> b(static_cast<std::size_t>(m));
+        for (int j = 0; j < n; ++j) {
+            std::fill(b.begin(), b.end(), 0.0);
+            b[static_cast<std::size_t>(j)] = 1.0;
+            lu_.solve(b);
+            double* row = &alongBlown_[static_cast<std::size_t>(j) * n];
+            for (int i = 0; i < n; ++i) {
+                double v = b[static_cast<std::size_t>(n)] * atVortex_[static_cast<std::size_t>(i)];
+                const double* from = &atSource_[static_cast<std::size_t>(i) * n];
+                for (int k = 0; k < n; ++k) v += from[k] * b[static_cast<std::size_t>(k)];
+                row[i] = v;
+            }
+        }
+        // And for skinVelocity().
+        const int points = n + 1;
+        skinSource_.assign(static_cast<std::size_t>(points) * n, glm::dvec2(0.0));
+        skinVortex_.assign(static_cast<std::size_t>(points), glm::dvec2(0.0));
+        for (int i = 1; i < n; ++i) {
+            const glm::dvec2 along = nodes_[static_cast<std::size_t>(i + 1)] - nodes_[static_cast<std::size_t>(i - 1)];
+            if (glm::length(along) < 1e-12) continue;
+            const glm::dvec2 p = nodes_[static_cast<std::size_t>(i)] + 0.004 * glm::normalize(glm::dvec2(along.y, -along.x));
+            for (int j = 0; j < n; ++j) {
+                const Influence f = influence(j, p, false);
+                skinSource_[static_cast<std::size_t>(i) * n + j] = f.source;
+                skinVortex_[static_cast<std::size_t>(i)] += f.vortex;
+            }
+        }
+    }
+
     camberLift_ = solveInviscid(0.0).cl;
     // Both sides have the same number of points, so each one has a partner straight across.
     for (std::size_t i = 0, j = nodes_.size() - 1; i < j; ++i, --j) thickness_ = std::max(thickness_, glm::length(nodes_[i] - nodes_[j]));
@@ -298,11 +341,19 @@ SectionResult PanelAirfoil::solve(double alphaDeg, double reynolds, PanelSolutio
     std::vector<double> blowing(static_cast<std::size_t>(n), 0.0);
     PanelSolution s;
     SideResult upper, lower;
-    std::vector<double> vt;
+    s.alpha = alpha;
+    const double ca = std::cos(alpha), sa = std::sin(alpha);
+    std::vector<double> vt(static_cast<std::size_t>(n));
     constexpr int kCouplingPasses = 6;
     for (int pass = 0; pass <= kCouplingPasses; ++pass) {
-        strengths(alpha, blowing, s);
-        vt = tangential(s);
+        for (int i = 0; i < n; ++i) vt[static_cast<std::size_t>(i)] = ca * alongFront_[static_cast<std::size_t>(i)] + sa * alongBelow_[static_cast<std::size_t>(i)];
+        if (pass > 0) {
+            for (int j = 0; j < n; ++j) {
+                const double blown = blowing[static_cast<std::size_t>(j)];
+                const double* row = &alongBlown_[static_cast<std::size_t>(j) * n];
+                for (int i = 0; i < n; ++i) vt[static_cast<std::size_t>(i)] += blown * row[i];
+            }
+        }
         if (pass == 0) forces(s, vt, r.clInviscid, r.cm);
 
         // Find where the air splits at the front: some goes over the top, the rest underneath.
@@ -369,18 +420,56 @@ SectionResult PanelAirfoil::solve(double alphaDeg, double reynolds, PanelSolutio
     r.cl *= 1.0 - stallLoss(f, r.cl, camberLift_, thickness_, reActual);
     r.cd = cdBoundaryLayer + std::abs(cnAttached * std::sin(alpha)) * 0.25 * (1.0 - sf) * (1.0 - sf);
     r.cm = cm * kirchhoff;
-    if (solution) *solution = std::move(s);
+    if (solution) strengths(alpha, blowing, *solution);
     return r;
 }
 
 glm::dvec2 PanelAirfoil::velocity(const PanelSolution& s, glm::dvec2 p) const {
     glm::dvec2 v(std::cos(s.alpha), std::sin(s.alpha));
     if (s.sigma.size() != static_cast<std::size_t>(n_panels_)) return v;
+    // The same as influence(), but neighbours share the distance to the point between them, and the
+    // angle each panel fills is found in one go.
+    glm::dvec2 d = p - nodes_[0];
+    double far = std::log(std::max(glm::dot(d, d), 1e-30));
     for (int j = 0; j < n_panels_; ++j) {
-        const Influence f = influence(j, p, false);
-        v += s.sigma[static_cast<std::size_t>(j)] * f.source + s.gamma * f.vortex;
+        const std::size_t k = static_cast<std::size_t>(j);
+        const double l = len_[k], x = glm::dot(d, t_[k]), z = glm::dot(d, n_[k]);
+        const glm::dvec2 next = p - nodes_[k + 1];
+        const double nextFar = std::log(std::max(glm::dot(next, next), 1e-30));
+        const double us = (far - nextFar) / (4.0 * kPi), ws = std::atan2(z * l, x * (x - l) + z * z) / (2.0 * kPi);
+        v += (s.sigma[k] * us - s.gamma * ws) * t_[k] + (s.sigma[k] * ws + s.gamma * us) * n_[k];
+        d = next;
+        far = nextFar;
     }
     return v;
+}
+
+glm::dvec2 PanelAirfoil::offSkin(glm::dvec2 p) const {
+    double nearest = 1e30, along = 0.0;
+    std::size_t panel = 0;
+    for (std::size_t j = 0; j < len_.size(); ++j) {
+        const double x = std::clamp(glm::dot(p - nodes_[j], t_[j]), 0.0, len_[j]);
+        const glm::dvec2 d = p - (nodes_[j] + x * t_[j]);
+        if (glm::dot(d, d) < nearest) {
+            nearest = glm::dot(d, d);
+            along = x;
+            panel = j;
+        }
+    }
+    const double away = 1.2 * len_[panel];
+    return nearest >= away * away ? p : nodes_[panel] + along * t_[panel] + away * n_[panel];
+}
+
+std::vector<glm::dvec2> PanelAirfoil::skinVelocity(const PanelSolution& s) const {
+    std::vector<glm::dvec2> out(nodes_.size(), glm::dvec2(std::cos(s.alpha), std::sin(s.alpha)));
+    if (s.sigma.size() != static_cast<std::size_t>(n_panels_) || skinVortex_.size() != nodes_.size()) return out;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        const glm::dvec2* row = &skinSource_[i * s.sigma.size()];
+        glm::dvec2 v = s.gamma * skinVortex_[i];
+        for (std::size_t j = 0; j < s.sigma.size(); ++j) v += s.sigma[j] * row[j];
+        out[i] += v;
+    }
+    return out;
 }
 
 bool PanelAirfoil::inside(glm::dvec2 p) const {

@@ -4,6 +4,7 @@
 // background, from Airfoil2d.h.
 // Lengths are in chords. The front edge is at (0, 0) before it is tilted.
 
+#include <atomic>
 #include <memory>
 #include <vector>
 
@@ -23,6 +24,9 @@ struct SectionPicture {
     int gw = 0, gh = 0;
     std::vector<float> cp;
     std::vector<std::vector<glm::vec2>> lines;  // flow lines
+    // For each point of a line: when the air gets there (the wind takes 1 for each chord). For the
+    // moving dots.
+    std::vector<std::vector<float>> times;
     std::vector<glm::vec2> outline;             // the outline of the airfoil
     // Where the air lets go (if it does), and the back edge.
     bool separatedUpper = false, separatedLower = false;
@@ -33,6 +37,8 @@ struct SectionPicture {
 };
 
 // quick: rougher, for pictures that change all the time.
-SectionPicture computeSectionPicture(const aero::PanelAirfoil& airfoil, double alphaDeg, double reynolds, int lineCount = 62, bool quick = false);
+// stop: set it to give up early, when the picture is no longer needed. It then has ok = false.
+SectionPicture computeSectionPicture(const aero::PanelAirfoil& airfoil, double alphaDeg, double reynolds, int lineCount = 62, bool quick = false,
+                                     const std::atomic<bool>* stop = nullptr);
 
 }  // namespace aw

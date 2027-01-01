@@ -18,7 +18,8 @@ public:
     // The wind for the design's settings. The other values replace them (NaN = leave it).
     [[nodiscard]] aero::FlowConditions conditions(const Project& project, const ProjectResults& results) const;
     // The lift and drag of the wings, tails and fins, plus the drag and twist of the bodies.
-    [[nodiscard]] aero::AeroResult solve(const aero::FlowConditions& flow) const;
+    // cores: how many of the computer's cores may share the work.
+    [[nodiscard]] aero::AeroResult solve(const aero::FlowConditions& flow, int cores = 1) const;
     // The airfoil of one part, for drawing the air around it.
     [[nodiscard]] std::shared_ptr<const aero::PanelAirfoil> section(const Naca4Params& airfoil);
     // A new number whenever the shape changes.

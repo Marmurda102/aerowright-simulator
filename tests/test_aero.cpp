@@ -362,16 +362,16 @@ TEST_CASE("Timed test records a sweep and exports it", "[aero]") {
     test.start(project, model.conditions(project, results), results.geometry.meanAeroChord);
     // The values are worked out in the background. The ones due by 0.5 s show up.
     test.advance(model, 0.5);
-    for (int k = 0; k < 1000 && test.samples().size() < 11; ++k) {
+    for (int k = 0; k < 1000 && test.samples().size() < 16; ++k) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
         test.advance(model, 0.5);
     }
     CHECK(test.running());
-    REQUIRE(test.samples().size() == 11);  // 0, 0.05 .. 0.5 s: only those
+    REQUIRE(test.samples().size() == 16);  // 0, 1/30 .. 0.5 s: only those
     const double liftAt5 = test.samples()[5].lift;
     test.runAll(model);  // the rest at once
     CHECK_FALSE(test.running());
-    REQUIRE(test.samples().size() == 41);  // 2 s at 20 a second, both ends
+    REQUIRE(test.samples().size() == 61);  // 2 s at 30 a second, both ends
     // They are the same as when worked out directly.
     aw::TunnelTest direct;
     direct.start(project, model.conditions(project, results), results.geometry.meanAeroChord);
@@ -381,7 +381,7 @@ TEST_CASE("Timed test records a sweep and exports it", "[aero]") {
     CHECK(test.samples().back().angle == Approx(10.0));
     CHECK(test.samples().back().lift > test.samples().front().lift);
     const std::string csv = test.toCsv();
-    CHECK(std::count(csv.begin(), csv.end(), '\n') == 42);
+    CHECK(std::count(csv.begin(), csv.end(), '\n') == 62);
     CHECK(csv.rfind("time_s,pitch_deg", 0) == 0);
     const std::string json = test.toJson("Sample");
     CHECK(json.find("\"samples\"") != std::string::npos);

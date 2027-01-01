@@ -10,7 +10,8 @@
 
 namespace aw {
 
-SectionPicture computeSectionPicture(const aero::PanelAirfoil& airfoil, double alphaDeg, double reynolds, int lineCount, bool quick) {
+SectionPicture computeSectionPicture(const aero::PanelAirfoil& airfoil, double alphaDeg, double reynolds, int lineCount, bool quick,
+                                     const std::atomic<bool>* stop) {
     SectionPicture pic;
     if (!airfoil.valid()) return pic;
     pic.alphaDeg = alphaDeg;
@@ -37,15 +38,17 @@ SectionPicture computeSectionPicture(const aero::PanelAirfoil& airfoil, double a
     const auto inside = [&](glm::dvec2 q) { return airfoil.inside(toAirfoil(q)); };
 
     // The pressure everywhere. Faster air means less pressure (Bernoulli).
-    pic.gw = quick ? 121 : 181;
-    pic.gh = quick ? 79 : 117;
+    pic.gw = quick ? 121 : 241;
+    pic.gh = quick ? 78 : 155;
     pic.cp.assign(static_cast<std::size_t>(pic.gw) * pic.gh, std::numeric_limits<float>::quiet_NaN());
+    const auto stopped = [&] { return stop && *stop; };
     parallelFor(pic.gh, [&](int j) {
+        if (stopped()) return;
         for (int i = 0; i < pic.gw; ++i) {
             const glm::dvec2 q(pic.x0 + (pic.x1 - pic.x0) * static_cast<double>(i) / (pic.gw - 1.0),
                                pic.y0 + (pic.y1 - pic.y0) * static_cast<double>(j) / (pic.gh - 1.0));
             if (inside(q)) continue;
-            const glm::dvec2 v = velocity(q);
+            const glm::dvec2 v = airfoil.velocity(sol, airfoil.offSkin(toAirfoil(q)));
             pic.cp[static_cast<std::size_t>(j) * pic.gw + i] = static_cast<float>(1.0 - glm::dot(v, v));
         }
     });
@@ -53,10 +56,12 @@ SectionPicture computeSectionPicture(const aero::PanelAirfoil& airfoil, double a
     // Air lines, starting at the left edge.
     const double kStep = quick ? 0.02 : 0.012;
     std::vector<std::vector<glm::vec2>> traced(static_cast<std::size_t>(std::max(lineCount, 0)));
+    std::vector<std::vector<float>> times(traced.size());
     parallelFor(lineCount, [&](int k) {
         glm::dvec2 q(pic.x0, pic.y0 + (pic.y1 - pic.y0) * (k + 0.5) / static_cast<double>(lineCount));
         std::vector<glm::vec2> line{glm::vec2(q)};
-        for (int n = 0; n < 600; ++n) {
+        std::vector<float> time{0.0f};
+        for (int n = 0; n < 600 && !stopped(); ++n) {
             const glm::dvec2 v1 = velocity(q);
             const double l1 = glm::length(v1);
             if (l1 < 1e-4) break;
@@ -67,12 +72,17 @@ SectionPicture computeSectionPicture(const aero::PanelAirfoil& airfoil, double a
             q += kStep * v2 / l2;
             if (inside(q)) break;
             line.emplace_back(q);
+            time.push_back(time.back() + static_cast<float>(kStep / std::max(l2, 0.05)));
             if (q.x > pic.x1 || q.y < pic.y0 - 0.05 || q.y > pic.y1 + 0.05) break;
         }
         traced[static_cast<std::size_t>(k)] = std::move(line);
+        times[static_cast<std::size_t>(k)] = std::move(time);
     });
-    for (auto& line : traced) {
-        if (line.size() > 1) pic.lines.push_back(std::move(line));
+    if (stopped()) return pic;
+    for (std::size_t k = 0; k < traced.size(); ++k) {
+        if (traced[k].size() < 2) continue;
+        pic.lines.push_back(std::move(traced[k]));
+        pic.times.push_back(std::move(times[k]));
     }
 
     // The outline, and the points where the air lets go.

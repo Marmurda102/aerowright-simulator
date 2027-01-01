@@ -6,6 +6,8 @@
 
 #include <glm/geometric.hpp>
 
+#include "core/Parallel.h"
+
 namespace aw::aero {
 namespace {
 
@@ -150,24 +152,40 @@ void VortexLattice::build(const std::vector<SurfaceInput>& surfaces, int spanPan
 
     const int n = static_cast<int>(panels_.size());
     std::vector<double> a(static_cast<std::size_t>(n) * n);
-    for (int i = 0; i < n; ++i) {
+    parallelFor(n, [&](int i) {
         for (int j = 0; j < n; ++j) {
             a[static_cast<std::size_t>(i) * n + j] = glm::dot(horseshoe(panels_[static_cast<std::size_t>(j)], panels_[static_cast<std::size_t>(i)].control),
                                                              panels_[static_cast<std::size_t>(i)].normal);
         }
-    }
+    });
     if (n > 0) lu_.factor(std::move(a), n);
+    if (!lu_.ok()) return;
+
+    for (int c = 0; c < 2; ++c) {
+        const glm::dvec3 wind = c == 0 ? glm::dvec3(1.0, 0.0, 0.0) : glm::dvec3(0.0, 0.0, 1.0);
+        cases_[c].spin.resize(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) cases_[c].spin[static_cast<std::size_t>(i)] = -glm::dot(wind, panels_[static_cast<std::size_t>(i)].normal);
+        lu_.solve(cases_[c].spin);
+        cases_[c].speed.assign(static_cast<std::size_t>(n), wind);
+    }
+    parallelFor(n, [&](int i) {
+        const Panel& p = panels_[static_cast<std::size_t>(i)];
+        const glm::dvec3 mid = 0.5 * (p.a + p.b);
+        for (int j = 0; j < n; ++j) {
+            const glm::dvec3 v = horseshoe(panels_[static_cast<std::size_t>(j)], mid);
+            for (Case& c : cases_) c.speed[static_cast<std::size_t>(i)] += c.spin[static_cast<std::size_t>(j)] * v;
+        }
+    });
 }
 
-AeroResult VortexLattice::solve(const FlowConditions& flow) const {
+AeroResult VortexLattice::solve(const FlowConditions& flow, int cores) const {
     AeroResult res;
     if (!ready()) return res;
     const int n = static_cast<int>(panels_.size());
     const double alpha = flow.alphaDeg * kPi / 180.0;
     const glm::dvec3 vinf(std::cos(alpha), 0.0, std::sin(alpha));
     std::vector<double> gam(static_cast<std::size_t>(n));
-    for (int i = 0; i < n; ++i) gam[static_cast<std::size_t>(i)] = -glm::dot(vinf, panels_[static_cast<std::size_t>(i)].normal);
-    lu_.solve(gam);
+    for (int i = 0; i < n; ++i) gam[static_cast<std::size_t>(i)] = vinf.x * cases_[0].spin[static_cast<std::size_t>(i)] + vinf.z * cases_[1].spin[static_cast<std::size_t>(i)];
 
     // The force on each strip: its spin times the speed of the air across it. (Kutta-Joukowski)
     std::vector<glm::dvec3> stripForce(strips_.size(), glm::dvec3(0.0));
@@ -176,8 +194,7 @@ AeroResult VortexLattice::solve(const FlowConditions& flow) const {
     for (int i = 0; i < n; ++i) {
         const Panel& p = panels_[static_cast<std::size_t>(i)];
         const glm::dvec3 mid = 0.5 * (p.a + p.b);
-        glm::dvec3 v = vinf;
-        for (int j = 0; j < n; ++j) v += gam[static_cast<std::size_t>(j)] * horseshoe(panels_[static_cast<std::size_t>(j)], mid);
+        const glm::dvec3 v = vinf.x * cases_[0].speed[static_cast<std::size_t>(i)] + vinf.z * cases_[1].speed[static_cast<std::size_t>(i)];
         const glm::dvec3 f = 2.0 * gam[static_cast<std::size_t>(i)] * glm::cross(v, p.b - p.a);
         stripForce[static_cast<std::size_t>(p.strip)] += f;
         stripTwist[static_cast<std::size_t>(p.strip)] += glm::cross(mid - strips_[static_cast<std::size_t>(p.strip)].centre, f);
@@ -216,7 +233,14 @@ AeroResult VortexLattice::solve(const FlowConditions& flow) const {
     glm::dvec3 total(0.0), moment(0.0);
     double induced = 0.0, profile = 0.0, liftingSpan = 0.0, stalledSpan = 0.0;
     res.strips.resize(strips_.size());
-    for (std::size_t k = 0; k < strips_.size(); ++k) {
+    // First the airfoils, which take the most time. The cores share them.
+    struct Pull {
+        glm::dvec3 lift{0.0}, liftDir{0.0};
+        double cl = 0.0;  // before the airfoil has its say
+    };
+    std::vector<Pull> pulls(strips_.size());
+    parallelFor(static_cast<int>(strips_.size()), [&](int index) {
+        const std::size_t k = static_cast<std::size_t>(index);
         const Strip& st = strips_[k];
         StripResult& out = res.strips[k];
         out.surface = st.surface;
@@ -227,8 +251,7 @@ AeroResult VortexLattice::solve(const FlowConditions& flow) const {
         out.width = st.width;
         const double area = st.chord * st.width;
         const glm::dvec3 f = stripForce[k];
-        const double fDrag = glm::dot(f, vinf);
-        const glm::dvec3 fLift = f - fDrag * vinf;
+        const glm::dvec3 fLift = f - glm::dot(f, vinf) * vinf;
         // Which way lift points: across the wind, and up.
         glm::dvec3 liftDir = glm::cross(vinf, glm::cross(st.upDir, st.chordDir));
         if (glm::length(liftDir) < 1e-9) liftDir = st.upDir;
@@ -236,18 +259,13 @@ AeroResult VortexLattice::solve(const FlowConditions& flow) const {
         if (glm::dot(liftDir, st.upDir) < 0.0) liftDir = -liftDir;
         const double clLattice = glm::dot(fLift, liftDir) / area;
         const double alphaEff = st.zeroLiftAngle + clLattice / (2.0 * kPi);
+        pulls[k] = {fLift, liftDir, clLattice};
         out.alphaEffective = alphaEff * 180.0 / kPi;
         out.reynolds = flow.speed * st.chord / flow.kinematicViscosity;
 
         const SurfaceInput& surf = surfaces_[static_cast<std::size_t>(st.surface)];
-        if (st.twin >= 0 && st.twin < static_cast<int>(k)) {
-            const StripResult& tw = res.strips[static_cast<std::size_t>(st.twin)];
-            out.cl = tw.cl;
-            out.cd = tw.cd;
-            out.attached = tw.attached;
-            out.sweepLift = tw.sweepLift;
-            out.flow = tw.flow;
-        } else if (surf.section && surf.section->valid()) {
+        if (st.twin >= 0) return;  // copied from its mirror image below
+        if (surf.section && surf.section->valid()) {
             // A swept wing stalls earlier. Tests on small models don't show this (NACA RM L6L20a),
             // so it fades in between 1 and 4 million Reynolds.
             const double full = std::clamp(std::log(std::max(out.reynolds, 1.0) / 1e6) / std::log(4.0), 0.0, 1.0);
@@ -260,12 +278,25 @@ AeroResult VortexLattice::solve(const FlowConditions& flow) const {
         } else {
             out.cl = clLattice;
         }
+    }, cores);
+    for (std::size_t k = 0; k < strips_.size(); ++k) {
+        const Strip& st = strips_[k];
+        StripResult& out = res.strips[k];
+        const auto& [fLift, liftDir, clLattice] = pulls[k];
+        const double area = st.chord * st.width;
+        if (st.twin >= 0) {
+            const StripResult& tw = res.strips[static_cast<std::size_t>(st.twin)];
+            out.cl = tw.cl;
+            out.cd = tw.cd;
+            out.attached = tw.attached;
+            out.sweepLift = tw.sweepLift;
+            out.flow = tw.flow;
+        }
         // Use the airfoil's real lift, and scale the drag from lift to match.
         const double ratio = std::abs(clLattice) > 0.05 ? std::clamp(out.cl / clLattice, -2.0, 2.0) : 1.0;
         out.edgeA = st.edgeA;
         out.edgeB = st.edgeB;
         out.circulation = ratio * stripGamma[k];
-        (void)fDrag;
         const glm::dvec3 fFinal = fLift + (out.cl - clLattice) * area * liftDir + ratio * stripInduced[k] * vinf + out.cd * area * vinf;
         total += fFinal;
         // Lift doesn't pull exactly 25% back. A curved airfoil also turns its nose down, and short

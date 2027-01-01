@@ -87,7 +87,7 @@ std::string describeCurve(const Project& project, const TunnelTest& test, const 
             best = ld;
             iBest = i;
         }
-        if (iStall == smp.size() && smp[i].stalledShare >= 0.25) iStall = i;  // a quarter of the wing
+        if (iStall == smp.size() && smp[i].stalledShare >= kStalling) iStall = i;
     }
     if (best <= 0.0) return "No upward lift between " + place(smp.front().swept(what)) + " and " + place(smp.back().swept(what)) + ".";
     std::string s;

@@ -17,6 +17,7 @@
 #include "app/Mass.h"
 #include "app/Screenshot.h"
 #include "app/Version.h"
+#include "core/Parallel.h"
 #include "platform/Paths.h"
 #include "ui/Home.h"
 #include "ui/Layout.h"
@@ -73,7 +74,10 @@ App::~App() {
     ctx_.viewportBuffer.reset();
     ctx_.tunnelPicture.reset();
     ctx_.homePicture.reset();
+    ctx_.flowStop = ctx_.sectionStop = true;
+    if (ctx_.aeroJob.valid()) ctx_.aeroJob.wait();
     if (ctx_.flowJob.valid()) ctx_.flowJob.wait();
+    if (ctx_.sectionJob.valid()) ctx_.sectionJob.wait();
     if (window_) glfwDestroyWindow(window_);
     glfwTerminate();
 #ifdef _WIN32
@@ -177,6 +181,7 @@ int App::run() {
     // Windows needs this for its Open and Save windows.
     comReady_ = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE));
 #endif
+    setUrgency(Urgency::Window);
     loadAppSettings();
     if (!initWindow()) return 2;
     initImGui();
@@ -325,6 +330,7 @@ void App::updatePolar() {
         return;
     }
     ctx_.polarJob = std::async(std::launch::async, [model = ctx_.aeroModel, project = ctx_.project, flow] {
+        setUrgency(Urgency::Background);
         DragPolar polar = computePolar(model, flow);
         polar.tail = tailEffect(project, flow);
         addLowestLift(polar, model, flow);
@@ -431,12 +437,39 @@ void App::frame() {
     if (ctx_.projectChanged) {
         syncMounts(ctx_.project);  // engines follow the wings they hang from
         updateMass(ctx_.project);
-        ctx_.results = evaluate(ctx_.project);
-        if (ctx_.scene) ctx_.scene->setMesh(ctx_.results.wingMesh);
-        ++ctx_.meshRevision;
+        ProjectResults next = evaluate(ctx_.project);
+        const Mesh &was = ctx_.results.wingMesh, &is = next.wingMesh;
+        const bool sameMesh = was.positions == is.positions && was.normals == is.normals && was.indices == is.indices &&
+                              was.edgeLines == is.edgeLines && ctx_.results.partTriangles == next.partTriangles;
+        ctx_.results = std::move(next);
+        if (!sameMesh) {
+            if (ctx_.scene) ctx_.scene->setMesh(ctx_.results.wingMesh);
+            ++ctx_.meshRevision;
+        }
+        const std::string shape = ctx_.aeroModel.shapeKey();
         ctx_.aeroModel.prepare(ctx_.project);
-        ctx_.aero = ctx_.aeroModel.solve(ctx_.aeroModel.conditions(ctx_.project, ctx_.results));
+        if (shape == ctx_.aeroModel.shapeKey() && ctx_.aero.ok && !automated()) {
+            ctx_.aeroWanted = true;
+        } else {  // another shape: everything on the screen needs its result now
+            if (ctx_.aeroJob.valid()) ctx_.aeroJob.get();
+            ctx_.aeroWanted = false;
+            ctx_.aeroJobModel.reset();
+            ctx_.aero = ctx_.aeroModel.solve(ctx_.aeroModel.conditions(ctx_.project, ctx_.results), 8);
+            ++ctx_.aeroRevision;
+        }
         ctx_.projectChanged = false;
+    }
+    if (ctx_.aeroJob.valid() && ctx_.aeroJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        ctx_.aero = ctx_.aeroJob.get();
+        ++ctx_.aeroRevision;
+    }
+    if (ctx_.aeroWanted && !ctx_.aeroJob.valid()) {
+        ctx_.aeroWanted = false;
+        if (!ctx_.aeroJobModel) ctx_.aeroJobModel = std::make_shared<const AeroModel>(ctx_.aeroModel);
+        ctx_.aeroJob = std::async(std::launch::async, [model = ctx_.aeroJobModel, flow = ctx_.aeroModel.conditions(ctx_.project, ctx_.results)] {
+            setUrgency(Urgency::Window);
+            return model->solve(flow, 4);
+        });
     }
     updatePolar();
     updateCurve();
@@ -507,6 +540,16 @@ void App::frame() {
         }
     }
     ImGui::NewFrame();
+    {
+        // Frames don't take exactly equally long, which would make moving dots shake. So move by the
+        // usual time of a frame, and catch up with the clock little by little.
+        static float usual = 1.0f / 60.0f, behind = 0.0f;
+        const float took = std::min(ImGui::GetIO().DeltaTime, 0.1f);
+        usual += 0.1f * (took - usual);
+        behind += took - usual;
+        ctx_.motionDt = std::clamp(usual + 0.1f * behind, 0.0f, 0.05f);
+        behind = std::clamp(behind - 0.1f * behind, -0.1f, 0.1f);
+    }
     drawMainWindow();
     ImGui::Render();
 
@@ -536,8 +579,7 @@ void App::drawMainWindow() {
             if (ctx_.projectChanged) {  // the shape has to be up to date
                 ctx_.results = evaluate(ctx_.project);
                 if (ctx_.scene) ctx_.scene->setMesh(ctx_.results.wingMesh);
-                ++ctx_.meshRevision;
-                ctx_.projectChanged = false;
+                ++ctx_.meshRevision;  // (the lift and drag follow in the next frame)
             }
             lbm::ShapeTunnelSetup setup;
             setup.angleOfAttack = ctx_.project.conditions.angleOfAttack;

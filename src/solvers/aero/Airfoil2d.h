@@ -56,6 +56,11 @@ public:
 
     // The speed of the air at a point (1 = the wind's speed).
     [[nodiscard]] glm::dvec2 velocity(const PanelSolution& s, glm::dvec2 p) const;
+    // For pictures: a point very close to the skin, moved out a little. Right beside a panel, the air
+    // shows that panel and not the smooth skin it stands for.
+    [[nodiscard]] glm::dvec2 offSkin(glm::dvec2 p) const;
+    // The speed of the air just off the skin, at every point of the outline.
+    [[nodiscard]] std::vector<glm::dvec2> skinVelocity(const PanelSolution& s) const;
     [[nodiscard]] bool inside(glm::dvec2 p) const;
     [[nodiscard]] const std::vector<glm::dvec2>& nodes() const { return nodes_; }
 
@@ -77,6 +82,11 @@ private:
     DenseLu lu_;
     std::vector<double> atSource_;  // how much each panel's push moves the air along every other panel
     std::vector<double> atVortex_;  // the same for the spin
+    // The air along every panel is a sum of three simple cases, which only depend on the shape: wind
+    // straight from the front, wind straight from below, and a little air blown out of one panel.
+    std::vector<double> alongFront_, alongBelow_;
+    std::vector<double> alongBlown_;  // one row for each panel that blows
+    std::vector<glm::dvec2> skinSource_, skinVortex_;  // how every panel moves the air just off the skin
 };
 
 }  // namespace aw::aero

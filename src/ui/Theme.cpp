@@ -242,6 +242,7 @@ void applyTheme(ThemeKind kind, float dpiScale, SceneStyle& scene) {
     plot.Colors[ImPlotCol_FrameBg] = style.Colors[ImGuiCol_WindowBg];
     plot.Colors[ImPlotCol_PlotBg] = kind == ThemeKind::Dark ? rgb(28, 29, 32) : rgb(255, 255, 255);
     plot.Colors[ImPlotCol_PlotBorder] = style.Colors[ImGuiCol_Border];
+    plot.Colors[ImPlotCol_AxisGrid] = kind == ThemeKind::Dark ? rgb(54, 56, 62) : rgb(224, 228, 235);
     plot.Colors[ImPlotCol_LegendBg] = style.Colors[ImGuiCol_PopupBg];
     plot.Colors[ImPlotCol_LegendBorder] = style.Colors[ImGuiCol_Border];
 }

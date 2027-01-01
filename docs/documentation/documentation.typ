@@ -34,12 +34,12 @@
     = Revision record
     #grid-table((0.8in, 1.3in, 1.3in, 1fr), ([Revision], [Date], [Software], [Description]),
       [A], [22 December 2026], [1.0.0], [First issue.],
-      [B], [23 December 2026], [1.0.1], [Wind lines coloured by air speed. New keys, with cut, copy and paste of parts. Jet engines are placed to suit the wing.],
-      [C], [28 December 2026], [1.0.2], [The mass of an airframe follows the size of its parts.],
-      [#revision], [#issued], [#app-version], [Balance and stability, the flight envelope and the bending of the wing, for airframes. The pitching moment includes the camber of the airfoils and the effect of the bodies.])
+      [B], [23 December 2026], [1.0.1], [Coloured wind lines, new keys, copy and paste.],
+      [C], [28 December 2026], [1.0.2], [Mass follows the parts.],
+      [D], [29 December 2026], [1.0.3], [Balance, envelope and structure.],
+      [#revision], [#issued], [#app-version], [Faster wind tunnel, clearer graphs.])
 
-    == Superseded issues
-    This document describes version #app-version. Screens, limits and results may differ in other versions. The version in use is shown at the bottom left of the home screen and in the title bar.
+    The version in use is shown at the bottom left of the home screen.
 
     == Trademarks
     Windows, Excel and the names of graphics products belong to their owners. Aerowright is not affiliated with them.
@@ -49,12 +49,6 @@
       show outline.entry.where(level: 1): it => { v(6pt); strong(it) }
       wide(outline(title: none, depth: 2, indent: 1.4em))
     }
-
-    = Figures and tables
-    == Figures
-    #wide(outline(title: none, target: figure.where(kind: image)))
-    == Tables
-    #wide(outline(title: none, target: figure.where(kind: table).and(figure.where(outlined: true))))
   ]
 }
 
@@ -67,20 +61,14 @@
 == Purpose
 Aerowright is a wind tunnel simulator for airfoils and airframes. It calculates lift and drag at a chosen airspeed, pitch and altitude, and displays the pressure and airflow. With mass and engines set, it also calculates flight performance.
 
-This document describes installation, every control, the files Aerowright writes, the method of calculation, and the accuracy and limits of the results.
-
 == Intended use <sec-use>
 Aerowright is intended for education, comparison of designs and preliminary sizing.
 
-#caution[Do not use Aerowright results as the only basis for building or operating an aircraft. The results have not been compared with measurements of complete aircraft. See @sec-limits.]
+#caution[Do not use Aerowright results as the only basis for building or operating an aircraft. See @sec-limits.]
 
-== Conventions
-#grid-table((1.5in, 1fr), ([Convention], [Meaning]), caption: [Conventions used in this document],
-  ui[Bold], [A menu, button, box or label as it appears on the screen.],
-  [#ui[File > Save]], [Open the #ui[File] menu and select #ui[Save].],
-  [#key[Ctrl]+#key[S]], [Hold the first key and press the second.],
-  path[saves\\Designs], [A folder, file name or command.],
-  [Airfoil], [The cross-section of a wing. The Airfoil section of the program tests a wing on its own.],
+== Terms
+#grid-table((1.5in, 1fr), ([Term], [Meaning]), caption: [Terms used in this document],
+  [Airfoil], [The cross-section of a wing. The Airfoil section tests a wing on its own.],
   [Pitch], [The angle between the design and the oncoming air, nose up positive. In the wind tunnel the air is level, so pitch equals angle of attack.],
 )
 
@@ -102,7 +90,6 @@ Pitch, incidence, twist and pitching moment are positive nose up. Dihedral is po
   [Operating system], [Windows 10 or 11, 64-bit],
   [Graphics], [OpenGL 4.6. Intel HD Graphics 500, NVIDIA GeForce GTX 900 or AMD Radeon RX 400 series, or later],
   [Network], [Not used],
-  [Administrator rights], [Not required],
 )
 
 == Installing
@@ -150,7 +137,7 @@ This procedure builds a light aircraft from a template and measures its lift and
   [Pitch to fly level], [#calc.round(light.level, digits: 1)°],
 ) <tab-first>
 
-The built-in tutorial covers the same ground in 25 steps. Select #ui[Tutorial] on the home screen or #ui[Help > Tutorial]. It can use a sample aircraft or the current design. #ui[Skip] closes it.
+The built-in tutorial has 25 steps. Select #ui[Tutorial] on the home screen.
 #idx("tutorial")
 
 = Home screen <sec-home>
@@ -159,14 +146,7 @@ Aerowright opens on the home screen. Select #ui[Home] at the right of the menu b
 
 #fig(shot("home"), [Home screen]) <fig-home>
 
-#grid-table((1.5in, 1fr), ([Button], [Function]), caption: [Home screen buttons],
-  ui[Start], [Creates a design. See @sec-start.],
-  ui[Open a design...], [Opens a saved design file.],
-  ui[Tutorial], [Starts the 25-step tutorial.],
-  ui[Help], [Displays recovery and troubleshooting actions. See @sec-trouble.],
-  ui[Settings], [Displays the settings. See @sec-settings.],
-  ui[Exit], [Closes Aerowright.],
-)
+#ui[Help] lists fixes for problems (@sec-trouble). The settings are described in @sec-settings.
 
 == Creating a design <sec-start>
 #idx("templates", "new design")
@@ -176,8 +156,6 @@ Aerowright opens on the home screen. Select #ui[Home] at the right of the menu b
   ui[Airfoil], [Wings only], [A cut through the wing, with the pressure in the air around it],
   ui[Airframe], [Wings, bodies, tails, fins and engines], [The complete aircraft, with the pressure on its surface],
 )
-
-#ui[Keep working on] returns to the design that is already open.
 
 Each section offers #ui[Nothing], which is an empty design, and a list of templates. Airframe templates contain a body, tail surfaces and engines but no wing. Add one with #ui[Add part > Wing], or use a wing saved from the Airfoil section. The flying wing is complete as supplied. Template data is given in @sec-templates.
 
@@ -189,7 +167,7 @@ Each section offers #ui[Nothing], which is an empty design, and a list of templa
 )), [Main window], reach: true) <fig-main>
 
 #grid-table((0.4in, 1.4in, 1fr), ([No.], [Item], [Function]), caption: [Parts of the main window],
-  [1], [Menu bar], [File, editing, display, tunnel and help commands. #ui[Home] is at the right.],
+  [1], [Menu bar], [#ui[Home], at the right, returns to the home screen.],
   [2], ui[Design], [List of parts, overall size and mass. See @sec-airframe.],
   [3], ui[Properties], [Dimensions of the selected part and the test conditions. See @sec-properties.],
   [4], ui[3D Editor], [The design in three dimensions, with handles to change it. See @sec-viewport.],
@@ -203,40 +181,16 @@ Designs open in the 3D editor.
 
 == Menus
 #idx("menus")
-#grid-table((0.75in, 1.65in, 1.05in, 1fr), ([Menu], [Command], [Key], [Function]), caption: [Menu commands],
-  ui[File], ui[New design...], [#key[Ctrl]+#key[N]], [Opens the #ui[Start] list.],
-  [], ui[New from template], [], [Creates a design from a template or an empty one.],
-  [], ui[Open...], [#key[Ctrl]+#key[O]], [Opens a design file.],
-  [], ui[Open recent], [], [Lists up to 10 recent files. #ui[Clear recent files] empties the list.],
-  [], ui[Save], [#key[Ctrl]+#key[S]], [Saves the design.],
-  [], ui[Save as...], [#key[Ctrl]+#key[Shift]+#key[S]], [Saves under a new name or in another folder.],
-  [], ui[Save screenshot], key[F12], [Saves an image of the window.],
-  [], ui[Exit], [#key[Alt]+#key[F4]], [Closes Aerowright.],
-  ui[Edit], ui[Undo], [#key[Ctrl]+#key[Z]], [Reverses the last change.],
-  [], ui[Redo], [#key[Ctrl]+#key[Y]], [Restores a change that was undone.],
-  [], ui[Add part], [], [Adds a part. See @sec-parts.],
-  [], ui[Cut], [#key[Ctrl]+#key[X]], [Copies the selected part or design, then deletes it.],
-  [], ui[Copy], [#key[Ctrl]+#key[C]], [Copies the selected part or design. See @sec-copy.],
-  [], ui[Paste], [#key[Ctrl]+#key[V]], [Adds what was copied.],
-  [], ui[Duplicate part], [#key[Ctrl]+#key[D]], [Adds a copy of the selected part.],
-  [], ui[Select all], [#key[Ctrl]+#key[A]], [Selects the whole design.],
-  [], ui[Delete part], key[Delete], [Deletes the selected part.],
-  [], ui[Delete whole aircraft], [], [Deletes every part and the mass. In the Airfoil section: #ui[Delete all parts].],
-  ui[View], [Panel names], [], [Displays or hides each panel. #ui[Lift along span], #ui[Results], #ui[Outlines] and #ui[Console] are hidden at first.],
-  [], ui[Theme], [], [#ui[Dark] or #ui[Light].],
-  [], ui[Units], [], [Units of speed and altitude.],
-  [], ui[Reset layout], [], [Returns every panel to its original position.],
-  ui[Tunnel], ui[Open wind tunnel], key[W], [Displays the wind tunnel and the #ui[Tests] panel.],
-  [], ui[Run test], key[Space], [Starts or stops the timed test set in the #ui[Tests] panel. See @sec-timed.],
-  [], ui[Run live air], key[Space], [Airfoil section: starts or pauses the live air simulation. #key[Space] applies while #ui[Live air] is selected. See @sec-live.],
-  [], ui[Restart live air], key[R], [Restarts the live air simulation with the current design.],
-  ui[Help], ui[Getting started], [], [Displays a short introduction.],
-  [], ui[Tutorial], [], [Starts the tutorial.],
-  [], ui[Guide to every value], [], [Explains each value. The list can be searched.],
-  [], ui[Keyboard shortcuts], key[F1], [Lists every key.],
-  [], ui[Lift and drag tips], [], [Lists design changes that affect lift, drag and stall.],
-  [], ui[Help and problems], [], [Displays the help page of the home screen.],
-  [], ui[About Aerowright], [], [Displays the version and licence.],
+The keys for the menu commands are listed in @sec-keys. These commands need more explanation:
+#grid-table((0.75in, 1.9in, 1fr), ([Menu], [Command], [Function]), caption: [Menu commands],
+  ui[File], ui[Open recent], [Lists up to 10 files.],
+  ui[Edit], ui[Delete whole aircraft], [Deletes every part and the mass. In the Airfoil section: #ui[Delete all parts].],
+  ui[View], [Panel names], [Displays or hides each panel. #ui[Lift along span], #ui[Results], #ui[Outlines] and #ui[Console] are hidden at first.],
+  [], ui[Reset layout], [Returns every panel to its original position.],
+  ui[Tunnel], ui[Run test], [Starts or stops the timed test. See @sec-timed.],
+  [], ui[Run live air], [Airfoil section: starts or pauses live air. See @sec-live.],
+  ui[Help], ui[Guide to every value], [Explains each value. The list can be searched.],
+  [], ui[Lift and drag tips], [Lists design changes that affect lift, drag and stall.],
 )
 #idx("undo", "redo", "recent files", "guide")
 
@@ -244,14 +198,13 @@ Designs open in the 3D editor.
 #idx("entering values")
 - Drag a box left or right to change its value.
 - Double-click a box, or hold #key[Ctrl] and click it, to type a value. Press #key[Enter] to accept it.
-- Values outside the permitted range are set to the nearest limit.
 - Hold the pointer over a label to display its explanation.
 
-All values except airspeed and altitude use fixed units. Units of airspeed and altitude are described in @sec-units.
+Units are described in @sec-units.
 
 == Arranging panels
 #idx("layout")
-Drag a panel by its tab or title bar to move it. Drag the border between two panels to resize them. Panels can be docked to any side or stacked as tabs. The arrangement is kept when Aerowright closes. Select #ui[View > Reset layout] to restore the original one.
+Drag a panel by its tab to dock it to any side or stack it with others. Drag the border between two panels to resize them. #ui[View > Reset layout] restores the original arrangement.
 
 = Building a design <sec-build>
 
@@ -265,9 +218,6 @@ Drag a panel by its tab or title bar to move it. Drag the border between two pan
   [#ui[Length], #ui[Width], #ui[Height]], [Overall size of the design in metres, 0.005 to 200 m. Changing one stretches the whole design in that direction.],
   ui[Mass], [Mass of the loaded aircraft, 0 to 1,000,000 kg. Airframe section only. Required for flight performance. At 0 kg, performance is not displayed.],
   ui[Auto], [The mass is calculated from the parts and changes with their size. Entering a mass turns it off. See @sec-mass.],
-  ui[Add part], [Adds a part. See @sec-parts.],
-  ui[Duplicate], [Copies the selected part.],
-  ui[Delete], [Deletes the selected part. #key[Ctrl]+#key[Z] restores it.],
   ui[Save to My wings], [Saves the selected wing, tail or fin for use in other designs.],
   ui[Put on a plane], [Airfoil section only. Opens a template with the selected wing fitted.],
   ui[Test in Airfoil], [Airframe section only. Opens the selected wing on its own in the Airfoil section.],
@@ -328,8 +278,6 @@ In the Airframe section, a saved wing replaces the existing main wing and the en
 
 = Properties <sec-properties>
 #idx("Properties panel")
-The Properties panel displays the values of the selected part, followed by the test conditions.
-
 #fig(grid(columns: (1fr, 1fr, 1fr), gutter: 10pt, align: left,
   shot("properties-body"), shot("properties-wing"), shot("properties-wing-more"),
   text(size: 9pt)[(a) Body], text(size: 9pt)[(b) Wing, upper half], text(size: 9pt)[(c) Wing, lower half],
@@ -413,16 +361,12 @@ These are the same values as the sliders in the wind tunnel.
 
 #fig(shot("editor", marks: ((860, 82, "1"), (1130, 215, "2"), (1130, 345, "3"))), [3D editor: toolbar (1), view cube (2) and display menu (3)], reach: true) <fig-editor>
 
-== Toolbar and mouse
-#idx("toolbar", "mouse")
+== Mouse
+#idx("mouse")
 #grid-table((1.35in, 1fr), ([Control], [Function]), caption: [3D editor controls],
-  ui[Handles], [Displays or hides the handles of the selected part.],
-  [#ui[Add part], #ui[Duplicate], #ui[Delete]], [The same commands as in the Design panel.],
-  ui[Mirror], [Mirrors the selected part. Displayed for parts that can be mirrored.],
-  [Click a part], [Selects it.],
   [Left drag], [Turns the view.],
   [Right or middle drag], [Moves the view.],
-  [Wheel], [Zooms in or out.],
+  [Wheel], [Zooms.],
   key[F], [Fits the design to the view.],
 )
 
@@ -464,15 +408,14 @@ A mirrored part stops at the middle of the aircraft. #key[Tab] selects the next 
 
 == Copying parts <sec-copy>
 #idx("copying parts", "pasting parts", "cut, copy and paste")
-#key[Ctrl]+#key[C] copies the selected part and #key[Ctrl]+#key[V] adds it to the design. #key[Ctrl]+#key[X] copies the part and removes it. #key[Ctrl]+#key[A] selects the whole design, so that all of its parts are copied.
+Use #key[Ctrl]+#key[C], #key[Ctrl]+#key[X] and #key[Ctrl]+#key[V]. #key[Ctrl]+#key[A] first selects every part.
 
 - Copied parts can be pasted into another design. They are kept until Aerowright closes.
 - A part is pasted where it was copied from. If a part of the same kind is already there, a wing is placed behind it, and a body or engine beside it.
 - The Airfoil section accepts wings only.
-- A design can have up to 64 parts.
 
 == View cube <sec-viewcube>
-#idx("view cube", "camera", "section view", "wireframe")
+#idx("view cube", "camera", "section view")
 #grid(columns: (1fr, 1.6in), gutter: 18pt,
   [
     The view cube is at the top right of the viewport.
@@ -489,37 +432,27 @@ A mirrored part stops at the middle of the aircraft. #key[Tab] selects the next 
 
 #grid-table((1.7in, 1fr), ([Command], [Function]), caption: [Display menu],
   [#ui[Isometric], #ui[Dimetric], #ui[Trimetric]], [Standard oblique views.],
-  ui[Straight on], [Front, back, left, right, top or bottom view.],
-  ui[Previous view], [Returns to the last view.],
-  ui[Zoom to fit], [Fits the whole design to the view.],
-  ui[Zoom to selected part], [Fits the selected part to the view.],
   ui[Perspective view], [On: distant parts appear smaller. Off: parallel projection.],
-  ui[Shaded with edges], [Solid surfaces with outlines.],
-  ui[Shaded], [Solid surfaces.],
   ui[Hidden edges removed], [Visible outlines only.],
-  ui[Wireframe], [All outlines.],
   ui[High quality], [Smoother edges and shading. Clear it on a slow computer.],
   ui[Section view], [Cuts the design open. #ui[Cut at] sets the position, −100 to 100%.],
-  [#ui[Grid], #ui[Axes], #ui[Wind arrows]], [Displays or hides each item.],
 )
 
 = Wind tunnel <sec-tunnel>
 #idx("wind tunnel")
-The wind tunnel displays the air around the design and the forces on it. The results are recalculated whenever the design or a test condition changes.
+The picture and the results follow every change to the design or the test conditions. While a value is being changed the picture is simplified, and it sharpens when the change ends.
 
 #fig(shot("tunnel", marks: (
-  (1310, 90, "1"), (1240, 128, "2"), (620, 190, "3"), (545, 260, "4"), (1230, 260, "4"), (1240, 640, "5"), (1360, 690, "6"), (900, 826, "7"), (1360, 860, "8"),
+  (1310, 90, "1"), (1240, 128, "2"), (545, 260, "3"), (1230, 260, "3"), (1352, 742, "4"), (900, 826, "5"), (1360, 860, "6"),
 )), [Wind tunnel, Airframe section], reach: true) <fig-tunnel>
 
 #grid-table((0.4in, 1.4in, 1fr), ([No.], [Item], [Description]), caption: [Wind tunnel items],
   [1], [Test conditions], [#ui[Airspeed], #ui[Pitch] and #ui[Altitude].],
   [2], [View buttons], [The 3D view, or the side from which the aircraft is viewed. #ui[Lines] displays or hides the streamlines. Keys: #key[1] to #key[7] and #key[L].],
-  [3], [Picture], [Aircraft, surface pressure and streamlines.],
-  [4], [Scales], [Left: speed of the air along the streamlines, in the selected unit. Right: pressure on the aircraft in pascals.],
-  [5], ui[(?) Colours], [Explains the colours.],
-  [6], [Main results], [Lift, drag, lift / drag and stall. With mass set, also stall speed and top speed or glide.],
-  [7], [Summary], [Result in words: whether the design can fly level, its efficiency and its speed range.],
-  [8], [Table], [Further results. See @sec-numbers.],
+  [3], [Scales], [Left: speed of the air along the streamlines, in the selected unit. Right: pressure on the aircraft in pascals. Each scale ends at the lowest and highest values.],
+  [4], [Main results], [Lift, drag, lift / drag and stall. With mass set, also stall speed and top speed or glide.],
+  [5], [Summary], [Result in words: whether the design can fly level, its efficiency and its speed range.],
+  [6], [Table], [Further results. See @sec-numbers.],
 )
 
 == Test conditions
@@ -547,7 +480,7 @@ The buttons after the airspeed and altitude boxes change the units. The #ui[Prop
 
 In the 3D view (@fig-tunnel), the streamlines start as a level sheet ahead of the wing. They divide at the leading edge, pass over and under the wing, and roll up behind the tips.
 
-The small dots travel along the streamlines in slow motion. They move faster where the air is faster.
+The dots travel along the streamlines in slow motion, and move faster in a faster wind.
 
 == Airfoil view <sec-foilview>
 #idx("stall", "separation")
@@ -562,7 +495,7 @@ The Airfoil section displays the wing's airfoil, which is its cross-section. The
 
 == Colours
 #idx("colours", "pressure")
-Pressure is relative to the undisturbed air. The scale adjusts to the design and the airspeed.
+Pressure is relative to the undisturbed air.
 
 #grid-table((1.3in, 1fr), ([Colour], [Meaning]), reach: false, caption: [Pressure colours],
   [Red], [Pressure above the undisturbed air, as at the nose and leading edges],
@@ -587,7 +520,6 @@ In the Airfoil section the air itself is coloured by its pressure, and the strea
 #grid-table((1.7in, 1fr), ([Quantity], [Meaning]), caption: [Wind tunnel results],
   ui[Lift], [Force perpendicular to the airflow.],
   ui[Drag], [Force along the airflow.],
-  ui[Lift / drag], [Lift divided by drag.],
   ui[Stall], [Share of the wing on which the flow has separated.],
   ui[Lift it can hold], [Mass that the lift can support.],
   ui[Air density], [Density at the altitude, and as a share of its sea level value.],
@@ -606,7 +538,7 @@ In the Airfoil section the air itself is coloured by its pressure, and the strea
 
 == Tests <sec-graphs>
 #idx("graphs", "Tests panel")
-The #ui[Tests] panel plots lift, drag and lift / drag against one condition while the other two stay constant. The graphs are redrawn whenever the design or a condition changes. A rough curve is displayed first and is then refined.
+The #ui[Tests] panel plots lift, drag and lift / drag against one condition while the other two stay constant. A rough curve is displayed first and is then refined.
 
 #fig(grid(columns: (1fr, 1fr), gutter: 14pt, align: left,
   shot("pitch-graphs"), shot("altitude-test"),
@@ -619,14 +551,16 @@ The #ui[Tests] panel plots lift, drag and lift / drag against one condition whil
   [Scale], [Forces are in newtons. M stands for million.],
   [Vertical line and dots], [The present test condition and its results.],
   [Dashed line], [Weight of the aircraft, when its mass is set. Level flight is possible where the lift reaches it. It is omitted when the weight is far above the lift.],
-  [Pointer over a graph], [Displays the values at the nearest calculated point.],
+  [Shaded area], [At least a quarter of the wing is stalled.],
+  [Pointer over a graph], [Displays the values at the nearest calculated point, and marks it on all three graphs.],
+  [Click or drag in a graph], [Sets the wind tunnel to that pitch, airspeed or altitude.],
   [#ui[Export CSV], #ui[Export JSON]], [Saves the points on the graphs. See @sec-export.],
   [Text below the graphs], [Pitch of the stall and the best lift / drag, or the condition at which lift equals weight.],
 )
 
 == Timed test <sec-timed>
 #idx("timed test")
-A timed test moves the condition selected in #ui[Change] from one value to the other at a steady rate. The picture and results follow it. Results are recorded 20 times a second.
+A timed test moves the condition selected in #ui[Change] from one value to the other at a steady rate. The picture and results follow it. Results are recorded 30 times a second.
 
 #steps(
   [Set #ui[Change], #ui[from] and #ui[to] in the #ui[Tests] panel.],
@@ -637,15 +571,13 @@ The recorded test stays on the graphs until the design or a condition changes. #
 
 == Live air <sec-live>
 #idx("live air", "lattice Boltzmann")
-#ui[Live air] is available in the Airfoil section. It simulates the air as it moves around the wing and shows how the wake forms. It runs on the graphics card.
+#ui[Live air] is available in the Airfoil section. It simulates the air as it moves around the wing and shows how the wake forms.
 
 #fig(shot("live"), [Live air, NACA 2412 wing at 6° pitch], reach: true) <fig-live>
 
 #grid-table((1.7in, 1fr), ([Control], [Function]), caption: [Live air controls],
   ui[Normal detail], [About 4 million cells.],
   ui[Fine detail], [About 12 million cells. Runs about three times slower.],
-  ui[Start], [Starts the simulation.],
-  [#ui[Run], #ui[Pause]], [Continues or pauses it. Key: #key[Space].],
   ui[Reset], [Restarts it with the current design and test conditions. Key: #key[R].],
   [#ui[Cut at] _x_ #ui[% of span]], [Position of the cut that is displayed.],
 )
@@ -730,7 +662,7 @@ In the 3D editor, the wing bends only while the #ui[Structure] tab is in front, 
 These panels are hidden at first. Select them in the #ui[View] menu. They open as tabs beside #ui[Tests].
 
 == Results panel <sec-results>
-#idx("Results panel", "Reynolds number", "Mach number", "dynamic pressure", "coefficients", "pitching moment")
+#idx("Results panel", "Reynolds number", "coefficients", "pitching moment")
 #fig(grid(columns: (1fr, 1fr), gutter: 14pt, align: left,
   shot("results"), shot("plots"),
   text(size: 9pt)[(a) Results], text(size: 9pt)[(b) Outlines, top view],
@@ -741,12 +673,8 @@ These panels are hidden at first. Select them in the #ui[View] menu. They open a
   table.cell(colspan: 3, text(weight: "bold")[Air]),
   [Temperature, pressure, density], [°C, kPa, kg/m³], [Standard atmosphere at the altitude, with the temperature offset.],
   [Viscosity], [µPa·s], [Dynamic viscosity of the air.],
-  [Speed of sound], [Speed], [Speed of sound at that temperature.],
   table.cell(colspan: 3, text(weight: "bold")[Flow]),
-  [Airspeed], [Speed], [Selected airspeed.],
-  [Dynamic pressure], [Pa], [Half the density multiplied by the airspeed squared.],
   [Reynolds (MAC, root, tip)], [None], [Reynolds number based on the mean, root and tip chord of the main wing.],
-  [Mach number], [None], [Airspeed divided by the speed of sound.],
   table.cell(colspan: 3, text(weight: "bold")[Main wing]),
   [Wing area], [m²], [Area seen from above, both sides.],
   [Aspect ratio], [None], [Span squared divided by area.],
@@ -757,7 +685,6 @@ These panels are hidden at first. Select them in the #ui[View] menu. They open a
   [Lift, drag], [N], [Forces on the whole design.],
   [from lift (induced)], [N], [Induced drag: the part of the drag caused by lift.],
   [from the surface (profile)], [N], [Profile drag: skin friction and pressure drag, including bodies and engines.],
-  [Lift / drag], [None], [Lift divided by drag.],
   [CL, CD], [None], [Lift and drag coefficients, based on the area of the main wing.],
   [Pitching moment], [N·m], [Moment about the quarter chord of the main wing, nose up positive.],
   [Stalling], [%], [Share of the span on which the flow has separated.],
@@ -767,7 +694,7 @@ When the panel is wide enough, a #ui[Basis] column shows the equation or source 
 == Lift along span <sec-span>
 #idx("lift along span", "spanwise lift")
 #fig(shot("span", width: 2.5in), [Lift along span, light plane at 4° pitch]) <fig-span>
-This graph shows which part of the wing works hardest. It plots the lift coefficient of each wing and tail against the distance from the middle of the aircraft. The stall usually starts at the highest point. An even distribution that falls smoothly to zero at the tip has the lowest induced drag. Fins are not plotted.
+The graph plots the lift coefficient of each wing and tail against the distance from the middle of the aircraft. The stall usually starts at the highest point. An even distribution that falls smoothly to zero at the tip has the lowest induced drag. Fins are not plotted.
 
 == Outlines <sec-plots>
 #idx("Outlines panel", "console")
@@ -850,19 +777,14 @@ Select #ui[Settings] on the home screen. Changes apply immediately.
 #fig(shot("settings", width: 62%), [Settings]) <fig-settings>
 
 #grid-table((2.45in, 0.8in, 1fr), ([Setting], [Default], [Function]), caption: [Settings],
-  ui[Colours], [Light], [Light or dark theme.],
-  ui[Speed], [m/s], [Unit of speed. See @sec-units.],
-  ui[Altitude], [m], [Unit of altitude. See @sec-units.],
   ui[Save a backup every], [2 min], [Interval between backups, 1 to 15 minutes. 0 turns backups off.],
   ui[Open on this home menu], [On], [Off: Aerowright opens on the main window.],
-  [#ui[Grid], #ui[Axes], #ui[Wind arrows]], [On], [Items displayed in the 3D editor.],
-  ui[Drag handles on the selected part], [On], [Handles in the 3D editor.],
   ui[Reset all settings], [], [Restores the defaults. The list of recent files is kept.],
 )
 
 == Units <sec-units>
 #idx("units", "knots", "feet")
-Changing units changes the display only. The design and its results stay the same.
+Changing units changes the display only.
 
 #grid-table((1.1in, 1.8in, 1fr), ([Quantity], [Units], [Notes]), caption: [Units],
   [Speed], [m/s, km/h, kt, mph], [1 m/s = 3.6 km/h = 1.944 kt = 2.237 mph],
@@ -1072,7 +994,7 @@ The bending of a beam is within 0.2% of the exact solution, up to a tip that mov
   [_Could not save project_], [Select #ui[File > Save as...] and select another folder.],
 )
 
-When reporting a problem, select #ui[Help] on the home screen, then #ui[Copy system info], and paste the result into the report. The same page has buttons that open the #path[Backups] and #path[saves] folders.
+When reporting a problem, select #ui[Help] on the home screen, then #ui[Copy system info], and paste the result into the report.
 
 // --------------------------------------------------------------- Appendices
 #counter(heading).update(0)
@@ -1115,7 +1037,7 @@ Values are calculated by Aerowright at the airspeed shown, at sea level. Airfram
 
 Best L/D is the highest ratio of lift to drag between 0 and 10° pitch, at steps of 1°. Stall speed is without flaps.
 
-= Keys and mouse <sec-keys>
+= Keys <sec-keys>
 #idx("keyboard shortcuts")
 #grid-table((1.7in, 1fr), ([Key], [Function]), caption: [Keyboard shortcuts],
   [#key[Ctrl]+#key[N]], [New design],
@@ -1148,22 +1070,12 @@ Best L/D is the highest ratio of lift to drag between 0 and 10° pitch, at steps
   [#key[6], #key[7]], [Nose, back],
   key[F], [Fit the design to the view],
   table.cell(colspan: 2, text(weight: "bold")[Wind tunnel]),
+  [Wheel over a slider], [Change the value by one step],
   key[Space], [Start or stop the test. With #ui[Live air] selected: start, run or pause it],
   key[L], [Display or hide the streamlines],
   key[R], [Live air: reset],
   [#key[Alt]+#key[F4]], [Exit],
 )
-#grid-table((1.4in, 2.4in, 1fr), ([Action], [Place], [Function]), caption: [Mouse],
-  [Click], [3D editor], [Select a part],
-  [Drag a handle], [3D editor], [Change the part. Hold #key[Ctrl] for larger steps],
-  [Left drag], [3D editor, wind tunnel 3D view], [Turn the view],
-  [Right drag], [3D editor, wind tunnel 3D view], [Move the view],
-  [Wheel], [3D editor, wind tunnel 3D view], [Zoom],
-  [Wheel], [Wind tunnel sliders], [Change the value by one step],
-  [Drag], [Value box], [Change the value],
-  [Double-click], [Value box], [Type a value],
-)
-
 = Glossary <sec-glossary>
 #grid-table((1.7in, 1fr), ([Term], [Definition]), caption: [Terms],
   [Angle of attack], [Angle between the design and the oncoming air. Named pitch in Aerowright.],

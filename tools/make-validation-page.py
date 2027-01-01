@@ -433,7 +433,6 @@ html = f"""<!DOCTYPE html>
 <p><b>Stability:</b> the margin is within {max(abs(p["margins"][1] - p["margins"][0]) for p in (twin, single)):.0f}% of the chord for both aircraft. The pitch at which they balance is about {min(abs(p["balance"][1] - p["balance"][0]) for p in (twin, single)):.0f} to {max(abs(p["balance"][1] - p["balance"][0]) for p in (twin, single)):.0f}° too low.</p>
 <p>The next graphs show the pitching moment, the tendency to turn the nose up (+) or down (\u2212). A line that falls to the right means the aircraft is stable. The tests without a tail were made with the propellers turning at zero thrust.</p>
 <div class="graphs">{twin_graphs[2]}{single_graphs[2]}</div>
-<p>This comparison also exposed an error, corrected in 1.0.3: drag caused by lift was too low for wings with both dihedral and incidence.</p>
 
 <h2>Stability with different tails</h2>
 <p>A swept-wing model tested by NACA with 20 combinations of body and tail. Each point is one combination. Lower values are more stable.</p>

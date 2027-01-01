@@ -79,7 +79,8 @@ public:
     // Prepares everything that only depends on the shape.
     void build(const std::vector<SurfaceInput>& surfaces, int spanPanelsPerHalf = 20, int chordPanels = 4);
     [[nodiscard]] bool ready() const { return lu_.ok(); }
-    [[nodiscard]] AeroResult solve(const FlowConditions& flow) const;
+    // cores: how many of the computer's cores may share the work.
+    [[nodiscard]] AeroResult solve(const FlowConditions& flow, int cores = 1) const;
 
 private:
     struct Panel {
@@ -103,6 +104,13 @@ private:
     std::vector<SurfaceInput> surfaces_;
     std::vector<Panel> panels_;
     std::vector<Strip> strips_;
+    // The answer for any pitch is a mix of two: wind straight from the front (0) and straight from
+    // below (1). Both only depend on the shape, so they are worked out once.
+    struct Case {
+        std::vector<double> spin;       // of every panel
+        std::vector<glm::dvec3> speed;  // of the air at the middle of every panel
+    };
+    Case cases_[2];
     double farDistance_ = 100.0;
     double core_ = 1e-3;
     DenseLu lu_;

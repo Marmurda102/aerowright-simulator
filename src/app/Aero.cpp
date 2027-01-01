@@ -112,8 +112,8 @@ double AeroModel::bodyMoment(const Body& b, const aero::AeroResult& wings, doubl
     return sum;
 }
 
-aero::AeroResult AeroModel::solve(const aero::FlowConditions& flow) const {
-    aero::AeroResult res = hasSurfaces_ ? lattice_.solve(flow) : aero::AeroResult{};
+aero::AeroResult AeroModel::solve(const aero::FlowConditions& flow, int cores) const {
+    aero::AeroResult res = hasSurfaces_ ? lattice_.solve(flow, cores) : aero::AeroResult{};
     for (auto& st : res.strips) {  // from here on, a strip says which part of the design it is on
         if (st.surface >= 0 && st.surface < static_cast<int>(surfacePart_.size())) st.surface = surfacePart_[static_cast<std::size_t>(st.surface)];
     }

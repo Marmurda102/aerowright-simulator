@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include "core/Atmosphere.h"
+#include "core/Parallel.h"
 
 namespace aw {
 
@@ -78,7 +79,7 @@ double TunnelTest::valueAt(double t) const { return from_ + (to_ - from_) * std:
 
 TestSample TunnelTest::sampleAt(const AeroModel& model, double t) { return compute(model, t, current_, last_); }
 
-TestSample TunnelTest::compute(const AeroModel& model, double t, aero::FlowConditions& flow, aero::AeroResult& result) const {
+TestSample TunnelTest::compute(const AeroModel& model, double t, aero::FlowConditions& flow, aero::AeroResult& result, int cores) const {
     TestSample s;
     s.time = t;
     s.angle = angle_;
@@ -91,7 +92,7 @@ TestSample TunnelTest::compute(const AeroModel& model, double t, aero::FlowCondi
         case SweepWhat::Altitude: s.altitude = v; break;
     }
     flow = flowAt(base_, s.angle, s.airspeed, s.altitude, temperatureOffset_);
-    result = model.solve(flow);
+    result = model.solve(flow, cores);
     const aero::AeroResult& r = result;
     s.density = flow.density;
     s.reynolds = s.airspeed * meanChord_ / flow.kinematicViscosity;
@@ -116,11 +117,14 @@ bool TunnelTest::advance(const AeroModel& model, double elapsed) {
         TunnelTest settings = *this;  // what to test
         settings.worker_.reset();
         settings.samples_.clear();
-        std::thread([w = worker_, settings, model, total] {
+        // Leave some of the computer's cores free, so the window stays smooth.
+        const int cores = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) - 3, 1, 5);
+        std::thread([w = worker_, settings, model, total, cores] {
+            setUrgency(Urgency::Background);
             for (int i = 0; i <= total && !w->cancel; ++i) {
                 aero::FlowConditions flow;
                 aero::AeroResult result;
-                const TestSample s = settings.compute(model, static_cast<double>(i) / settings.rate_, flow, result);
+                const TestSample s = settings.compute(model, static_cast<double>(i) / settings.rate_, flow, result, cores);
                 const std::lock_guard<std::mutex> hold(w->lock);
                 w->samples.push_back(s);
                 w->flows.push_back(flow);
@@ -174,6 +178,7 @@ bool TunnelTest::runCurve(const AeroModel& model, const std::atomic<bool>& stop,
         std::atomic<std::size_t> next{0};
         // Each core takes the next point that nobody has done yet.
         const auto work = [&] {
+            setUrgency(Urgency::Background);
             for (std::size_t k = next++; k < todo.size(); k = next++) {
                 aero::FlowConditions flow;
                 aero::AeroResult result;

@@ -1,6 +1,6 @@
 #pragma once
 // The wind tunnel's test: changes one setting (pitch, airspeed or altitude) from one value to
-// another, and records the lift and drag about 20 times a second. It can also save the results to
+// another, and records the lift and drag about 30 times a second. It can also save the results to
 // a file.
 
 #include <atomic>
@@ -17,6 +17,8 @@ namespace aw {
 enum class SweepWhat { Angle = 0, Airspeed = 1, Altitude = 2 };
 const char* sweepName(SweepWhat what);
 const char* sweepUnit(SweepWhat what);
+
+inline constexpr double kStalling = 0.25;  // a wing is called stalling when this much of it is
 
 struct TestSample {
     double time = 0.0;                         // [s] since the test started
@@ -61,13 +63,14 @@ public:
     [[nodiscard]] std::string toCsv() const;
     [[nodiscard]] std::string toJson(const std::string& designName) const;
 
-    static constexpr double kSampleRate = 20.0;  // samples per second of a timed test
+    static constexpr double kSampleRate = 30.0;  // samples per second of a timed test
 
 private:
     struct Worker;
     TestSample sampleAt(const AeroModel& model, double t);
     // One value, without changing the test.
-    [[nodiscard]] TestSample compute(const AeroModel& model, double t, aero::FlowConditions& flow, aero::AeroResult& result) const;
+    [[nodiscard]] TestSample compute(const AeroModel& model, double t, aero::FlowConditions& flow, aero::AeroResult& result,
+                                     int cores = 1) const;
     std::shared_ptr<Worker> worker_;
     SweepWhat what_ = SweepWhat::Angle;
     double from_ = 0.0, to_ = 0.0, duration_ = 10.0, rate_ = kSampleRate;

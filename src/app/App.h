@@ -78,6 +78,12 @@ struct AppContext {
     bool projectChanged = true;  // work everything out again before drawing
     AeroModel aeroModel;         // works out the lift and drag
     aero::AeroResult aero;       // at the current settings
+    int aeroRevision = 0;        // goes up with every new result
+    // While only the wind changes, the next result is worked out beside the window, so that a drag
+    // stays smooth.
+    std::future<aero::AeroResult> aeroJob;
+    std::shared_ptr<const AeroModel> aeroJobModel;  // a copy for that, made once per shape
+    bool aeroWanted = false;                        // the wind has changed since the last one started
     // The lift and drag at many pitches, for the flight numbers. Worked out in the background.
     DragPolar polar;
     std::future<DragPolar> polarJob;
@@ -176,6 +182,7 @@ struct AppContext {
     TunnelFlow flow;
     std::future<TunnelFlow> flowJob;
     std::string flowKey, flowJobKey;
+    std::atomic<bool> flowStop{false};  // gives up on lines that are no longer needed
     int meshRevision = 0;  // goes up whenever the shape is built again
     bool fitCameraRequested = true;    // show the whole design at once
     bool fitCameraSmoothly = false;    // the user pressed Fit or F
@@ -263,6 +270,10 @@ struct AppContext {
     SectionPicture sectionPicture;
     std::future<SectionPicture> sectionJob;
     std::string sectionKey, sectionJobKey;
+    std::atomic<bool> sectionStop{false};
+    // The pictures are drawn rougher and more often while this is true: a test is running, or the
+    // design or the wind has just changed.
+    bool tunnelBusy = false;
     bool tunnelRestart = false;  // start it (again) before the next frame
     std::string tunnelError;
     std::string tunnelDesign;          // the design it was started with
@@ -295,6 +306,7 @@ struct AppContext {
     std::string glRenderer;
     std::string glVersion;
     float frameMs = 0.0f;
+    float motionDt = 0.0f;  // the time to move things on by in this frame [s], evened out so that they glide
 };
 
 class App {

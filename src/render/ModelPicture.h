@@ -34,6 +34,7 @@ public:
     struct AirPiece {
         glm::vec4 from{0.0f}, to{0.0f};  // where it is, and when the air gets there
         glm::vec2 tint{0.0f};            // colour at each end: -1 slower than the wind, 0 the same, 1 faster
+        glm::vec2 show{1.0f};            // 0 = see-through, 1 = solid, at each end
     };
     void setAirLines(const std::vector<AirPiece>& pieces);
     struct AirDots {
@@ -44,12 +45,12 @@ public:
     // mvp and model place the shape in the picture. eye: a direction for Grey and Pressure, a
     // place for Stealth.
     void render(int width, int height, const glm::mat4& mvp, const glm::mat4& model, const glm::vec3& light, const glm::vec3& eye, Look look,
-                float lowestPressure = -1.0f, const AirDots* air = nullptr);  // air: draw the lines too
+                float lowestPressure = -1.0f, const AirDots* air = nullptr);  // air: draw the lines too, on the tunnel's grey background
     [[nodiscard]] GLuint texture() const { return buffer_.texture(); }
     [[nodiscard]] bool ready() const { return shader_.valid() && indexCount_ > 0; }
 
 private:
-    Shader shader_, airShader_;
+    Shader shader_, airShader_, backShader_;
     Framebuffer buffer_;
     GLuint vao_ = 0, vbo_ = 0, pressureVbo_ = 0, ebo_ = 0;
     GLuint airVao_ = 0, airVbo_ = 0;

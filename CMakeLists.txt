@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(Aerowright
-    VERSION 1.0.3
+    VERSION 1.0.4
     DESCRIPTION "Wind tunnel simulator for airfoils and airframes"
     LANGUAGES C CXX)
 
@@ -34,6 +34,7 @@ include(cmake/Dependencies.cmake)
 # ---------------------------------------------------------------------------
 add_library(aerowright_core STATIC
     src/core/Atmosphere.cpp
+    src/core/Parallel.cpp
     src/geometry/Naca.cpp
     src/geometry/WingMesh.cpp
     src/geometry/BodyMesh.cpp
@@ -80,6 +81,11 @@ add_library(aerowright_project STATIC
     src/app/DisplayUnits.cpp
     src/platform/FileIO.cpp
 )
+# Lets the compiler add up long lists several numbers at a time. Only for the picture of the air.
+if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set_source_files_properties(src/app/FlowLines.cpp PROPERTIES COMPILE_OPTIONS
+        "-O3;-fno-math-errno;-fno-trapping-math;-fno-signed-zeros;-fassociative-math")
+endif()
 target_include_directories(aerowright_project PUBLIC src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(aerowright_project PUBLIC aerowright_core PRIVATE nlohmann_json::nlohmann_json miniz)
 if(WIN32)
