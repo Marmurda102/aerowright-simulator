@@ -66,7 +66,7 @@ Watch the wake form behind a wing.
 
 <a href="https://aerowright.dev/validation"><img src="website/images/graphs/tapered-wing-lift.png" align="right" width="46%" alt="Measured and calculated lift of a tapered wing"></a>
 
-Compared with published wind tunnel tests from  NASA, NACA, and several other real world published results. See the [validation page](https://aerowright.dev/validation).
+Compared with wind tunnel tests from NASA, NACA and other published sources. See the [validation page](https://aerowright.dev/validation).
 
 <br clear="both">
 
