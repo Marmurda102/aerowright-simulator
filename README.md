@@ -5,11 +5,11 @@
 <p align="center">Wind tunnel simulator for airfoils and airframes</p>
 
 <p align="center">
-  <a href="https://github.com/Marmurda102/aerowright-simulator/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Marmurda102/aerowright-simulator/build.yml?branch=main&amp;label=build&amp;logo=github&amp;style=flat-square" alt="Build"></a>
-  <a href="https://github.com/Marmurda102/aerowright-simulator/releases/latest"><img src="https://img.shields.io/github/v/release/Marmurda102/aerowright-simulator?label=release&amp;color=blue&amp;style=flat-square" alt="Release"></a>
-  <a href="https://aerowright.dev/download"><img src="https://img.shields.io/badge/windows-10%20%7C%2011-blue?style=flat-square" alt="Windows 10 or 11"></a>
-  <a href="docs/BUILDING.md"><img src="https://img.shields.io/badge/C%2B%2B-20-blue?logo=cplusplus&amp;style=flat-square" alt="C++20"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/Marmurda102/aerowright-simulator?label=license&amp;color=green&amp;style=flat-square" alt="MIT license"></a>
+  <a href="https://github.com/Marmurda102/aerowright-simulator/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Marmurda102/aerowright-simulator/build.yml?branch=main&amp;label=build&amp;logo=github&amp;style=flat" alt="Build"></a>
+  <a href="https://github.com/Marmurda102/aerowright-simulator/releases/latest"><img src="https://img.shields.io/github/v/release/Marmurda102/aerowright-simulator?label=release&amp;color=blue&amp;style=flat" alt="Release"></a>
+  <a href="https://aerowright.dev/download"><img src="https://img.shields.io/badge/windows-10%20%7C%2011-blue?style=flat" alt="Windows 10 or 11"></a>
+  <a href="docs/BUILDING.md"><img src="https://img.shields.io/badge/C%2B%2B-20-blue?logo=cplusplus&amp;style=flat" alt="C++20"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Marmurda102/aerowright-simulator?label=license&amp;color=green&amp;style=flat" alt="MIT license"></a>
 </p>
 
 <p align="center">
