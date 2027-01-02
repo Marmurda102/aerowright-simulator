@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="website/images/flying-wing.webp" alt="Surface pressure and streamlines on a flying wing" width="100%">
+  <img src="docs/readme/sky.webp" alt="A flying wing in a blue sky with clouds" width="100%">
 </p>
 
 Design a wing or a whole airplane and test it in a wind tunnel. Free for Windows.
