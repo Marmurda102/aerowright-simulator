@@ -15,10 +15,10 @@ import re
 
 WEBSITE = pathlib.Path(__file__).resolve().parent.parent / "website"
 DOWNLOADS = WEBSITE / "downloads"
-GITHUB = "https://github.com/Marmurda102/aerowright-simulator/releases/download/v{0}/"
+GITHUB = "https://github.com/MarVitruvian102/aerowright-simulator/releases/download/v{0}/"
 PAGES = [("index.html", "Home"), ("download.html", "Download"), ("handbook.html", "Handbook"), ("documentation.html", "Documentation"),
          ("validation.html", "Validation"), ("about.html", "About")]
-LEGAL = [("https://github.com/Marmurda102/aerowright-simulator", "GitHub"), ("privacy.html", "Privacy Policy"), ("terms.html", "Terms of Use")]
+LEGAL = [("https://github.com/MarVitruvian102/aerowright-simulator", "GitHub"), ("privacy.html", "Privacy Policy"), ("terms.html", "Terms of Use")]
 
 
 def top(page):
